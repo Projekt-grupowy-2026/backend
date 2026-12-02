@@ -9,6 +9,5 @@ class TrackingEventListener {
 
     @ApplicationModuleListener
     void on(VehiclePositionRecorded event) {
-        // Placeholder hook for ETA recalculation pipeline
     }
 }

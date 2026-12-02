@@ -1,6 +1,3 @@
-/**
- * Owns route plans, segments, stops, geometries, and driver/client assignments.
- */
 @ApplicationModule(
         displayName = "Planning",
         allowedDependencies = { "access" }

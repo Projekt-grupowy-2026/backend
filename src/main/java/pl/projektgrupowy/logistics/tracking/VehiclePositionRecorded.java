@@ -5,9 +5,6 @@ import java.util.Objects;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.planning.RouteId;
 
-/**
- * Domain event published when a driver reports a GPS fix (WGS-84 degrees) and speed (km/h).
- */
 public record VehiclePositionRecorded(
         RouteId routeId,
         ParticipantId driverId,

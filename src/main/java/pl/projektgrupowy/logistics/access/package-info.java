@@ -1,6 +1,3 @@
-/**
- * Maps Keycloak subjects to application participants, roles, and read-scope boundaries.
- */
 @ApplicationModule(
         displayName = "Access",
         allowedDependencies = {}
