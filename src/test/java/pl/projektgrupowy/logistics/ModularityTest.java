@@ -6,7 +6,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModules;
-import org.springframework.modulith.docs.Documenter;
 
 class ModularityTest {
 
@@ -20,11 +19,5 @@ class ModularityTest {
 
         assertEquals(Set.of("access", "planning", "tracking", "eta"), discoveredModules);
         modules.verify();
-    }
-
-    @Test
-    void writesModuleDocumentation() {
-        new Documenter(modules)
-                .writeDocumentation();
     }
 }
