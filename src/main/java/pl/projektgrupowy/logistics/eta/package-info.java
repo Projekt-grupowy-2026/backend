@@ -1,6 +1,3 @@
-/**
- * Computes arrival estimates and delay signals in reaction to tracking events.
- */
 @ApplicationModule(
         displayName = "ETA",
         allowedDependencies = { "access", "planning", "tracking" }
