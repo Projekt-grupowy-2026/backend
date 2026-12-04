@@ -1,0 +1,191 @@
+{
+  "realm": "logistics",
+  "displayName": "Logistics Platform",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "dispatcher",
+        "description": "Dispatcher managing route plans, driver assignments, and fleet monitoring"
+      },
+      {
+        "name": "driver",
+        "description": "Driver executing assigned routes and reporting GPS, speed, and stop events"
+      },
+      {
+        "name": "client",
+        "description": "Client viewing status and ETA of their own deliveries"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "frontend-web",
+      "name": "Logistics Web Application",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "logistics-backend-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "logistics-backend",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "mobile-app",
+      "name": "Logistics Mobile Application",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "logistics-mobile://*",
+        "exp://*",
+        "http://localhost:*/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "logistics-backend-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "logistics-backend",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "dispatcher1",
+      "email": "dispatcher1@logistics.local",
+      "firstName": "Anna",
+      "lastName": "Kowalska",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dispatcher1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "dispatcher"
+      ]
+    },
+    {
+      "username": "driver1",
+      "email": "driver1@logistics.local",
+      "firstName": "Jan",
+      "lastName": "Nowak",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "driver1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "driver"
+      ]
+    },
+    {
+      "username": "driver2",
+      "email": "driver2@logistics.local",
+      "firstName": "Piotr",
+      "lastName": "Zielinski",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "driver2",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "driver"
+      ]
+    },
+    {
+      "username": "client1",
+      "email": "client1@logistics.local",
+      "firstName": "Marek",
+      "lastName": "Wisniewski",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "client1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "client"
+      ]
+    },
+    {
+      "username": "client2",
+      "email": "client2@logistics.local",
+      "firstName": "Ewa",
+      "lastName": "Kaminska",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "client2",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "client"
+      ]
+    }
+  ]
+}
