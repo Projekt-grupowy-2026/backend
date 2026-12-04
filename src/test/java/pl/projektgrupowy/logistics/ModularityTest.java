@@ -1,23 +1,25 @@
 package pl.projektgrupowy.logistics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModules;
 
 class ModularityTest {
 
-    private final ApplicationModules modules = ApplicationModules.of(LogisticsApplication.class);
-
     @Test
-    void discoversExactlyExpectedModulesAndVerifiesBoundaries() {
+    void shouldDiscoverExpectedModulesAndVerifyBoundaries_whenInspectingApplicationModules() {
+        // given
+        var modules = ApplicationModules.of(LogisticsApplication.class);
+
+        // when
         var discoveredModules = modules.stream()
                 .map(module -> module.getIdentifier().toString())
                 .collect(Collectors.toSet());
 
-        assertEquals(Set.of("access", "planning", "tracking", "eta"), discoveredModules);
+        // then
+        assertThat(discoveredModules).containsExactlyInAnyOrder("access", "planning", "tracking", "eta");
         modules.verify();
     }
 }

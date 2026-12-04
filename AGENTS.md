@@ -5,11 +5,12 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 ## Repository map
 
 - `docs/README.md` — domain responsibilities, roles, and core transport scenarios (Polish).
-- `docs/adr/` — architecture decision records; see `docs/adr/0001-stack-technologiczny.md` for the accepted stack.
+- `docs/adr/` — architecture decision records (`0000-template.md` for new ADRs; `0001-stack-technologiczny.md` for the accepted stack).
+- `docs/architecture/` — living architecture guides (`modules.md`, `database.md`, `testing.md`); update them when module contracts, schema rules, or test infrastructure change.
 - `src/main/java/pl/projektgrupowy/logistics/` — Spring Modulith application; one top-level package per module (`access`, `planning`, `tracking`, `eta`).
 - `src/main/resources/application.yaml` — Spring Boot and local Docker Compose configuration.
 - `src/test/` — automated tests; read `src/test/AGENTS.md` before writing or changing any test.
-- `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3.7 (`docker/postgres/`) and Keycloak 26.8.2 (`docker/keycloak/realms/logistics-realm.json`).
+- `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3 (`docker/postgres/`), Keycloak 26.8.2 (`docker/keycloak/realms/logistics-realm.json`), and local token helper (`docker/keycloak/token.sh`).
 - `.github/workflows/ci.yml` — CI pipeline.
 - `.agents/skills/github-issue/SKILL.md` (symlinked at `.claude/skills/github-issue`) — workflow for creating GitHub issues and updating Project #2.
 
@@ -19,37 +20,43 @@ Nested `AGENTS.md` files (currently `src/test/AGENTS.md`) hold scope-specific ru
 
 Requires JDK 25 (enforced by Gradle toolchain in `build.gradle.kts`).
 
+CI-verified commands:
 - `./gradlew check --no-daemon` — compiles main and test sources and runs the full test suite (including `ModularityTest`). Matches `.github/workflows/ci.yml`.
-- `./gradlew test --tests 'pl.projektgrupowy.logistics.ModularityTest'` — runs a single test class or method.
-- `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3.7 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.2 on `127.0.0.1:8280` (realm `logistics`).
+- `./gradlew test --tests 'pl.projektgrupowy.logistics.ModularityTest' --no-daemon` — runs a single test class or method.
+
+Local Docker Compose commands (verified against local Docker):
+- `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.2 on `127.0.0.1:8280` (realm `logistics`).
 - `docker compose down -v` — stops the stack and removes volumes for a clean re-import of the database and Keycloak realm.
-- `./gradlew bootRun` — starts the Spring Boot application locally; `spring-boot-docker-compose` (`developmentOnly`) automatically brings up `compose.yaml` (`start-only`, `skip: never`).
+- `./docker/keycloak/token.sh [username] [client_id]` — prints a local dev JWT from Keycloak (defaults: `dispatcher1`, `frontend-web`).
+
+Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`, but end-to-end app startup is not yet verified until OAuth2 JWT config (#8) and database migrations (#4) land.
 
 CI (`.github/workflows/ci.yml`) runs `./gradlew check --no-daemon` on pull requests targeting `main` and pushes to `main`. Run it before pushing.
 
 ## Architecture and module boundaries
 
-Modular monolith on Java 25, Gradle 9.9.3 (Kotlin DSL), Spring Boot 4.1.x, Spring Modulith 2.1.x, PostgreSQL 18 + PostGIS 3.7, Hibernate Spatial, and Keycloak 26.8.x (`docs/adr/0001-stack-technologiczny.md`).
+Only the module skeleton exists so far; the rules below combine enforced code boundaries with accepted `docs/adr/0001-stack-technologiczny.md` and apply to all new code.
 
-- **Modules:** `access`, `planning`, `tracking`, `eta`. Types at a module's root package form its public API; implementation details stay under `<module>.internal`. Never import another module's `internal` package — `ModularityTest` enforces this.
-- **Inter-module communication:** `tracking` publishes application events after persisting position or trip events; `eta` reacts via listeners backed by the Spring Modulith JPA event publication registry. Modules do not call each other's repositories directly.
-- **Spatial data:** WGS 84 `geography(Point, 4326)` for vehicle positions and stops, `geography(LineString, 4326)` for route segments, mapped via Hibernate Spatial (JTS) and measured with PostGIS functions (`ST_Distance`). Do not store coordinates as separate `latitude`/`longitude` columns or JSON.
-- **Authentication & authorization:** Backend is an OAuth2 Resource Server validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a client only sees their own delivery is enforced by backend queries in addition to role checks.
-- **Domain time:** Inject `java.time.Clock` for domain time calculations (ETA, delays, trip timestamps); avoid zero-argument `Instant.now()` / `LocalDateTime.now()` in domain logic.
-- **ADRs:** Minor/patch upgrades within accepted lines do not require a new ADR; crossing a minor/major line or introducing a new architectural decision requires a new ADR under `docs/adr/`. Do not edit an accepted ADR to change a decision.
+- **Modules and enforced DAG:** `access` ← `planning` ← `tracking` ← `eta` (`@ApplicationModule(allowedDependencies = ...)` in each module's `package-info.java`, verified by `ModularityTest`). Root package types are the public API; implementation stays under `<module>.internal`. Never import another module's `internal` package. See `docs/architecture/modules.md`.
+- **Inter-module communication:** `tracking` will publish application events after persisting position or trip events; `eta` will react via listeners backed by the Spring Modulith JPA event publication registry. Modules do not call each other's repositories directly.
+- **Database and spatial data:** WGS 84 `geography(Point, 4326)` for vehicle positions and stops, `geography(LineString, 4326)` for route segments, mapped via Hibernate Spatial (JTS) and measured with PostGIS (`ST_Distance`). Do not store coordinates as separate `latitude`/`longitude` columns or JSON. See `docs/architecture/database.md`.
+- **Authentication and authorization:** Backend will act as an OAuth2 Resource Server validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks.
+- **Domain time:** Inject `java.time.Clock` for domain time calculations (ETA, delays, trip timestamps); avoid zero-argument `Instant.now()` / `LocalDateTime.now()`.
+- **Tests:** Follow `src/test/AGENTS.md` (rationale in `docs/architecture/testing.md`).
+- **ADRs:** Patch upgrades within accepted minor lines (`4.1.x`, `2.1.x`, `26.8.x`) do not require a new ADR; crossing a minor or major line, or introducing a new architectural decision, requires a new ADR under `docs/adr/` (`docs/adr/0000-template.md`). Never edit an accepted ADR to change a decision.
 
 ## Working on a task
 
 - State assumptions before coding. If requirements allow multiple interpretations, list them and ask rather than guessing silently.
 - Write the minimum code that solves the task: no speculative abstractions, unrequested configurability, or unrelated refactoring.
-- Keep every changed line traceable to the task. Match surrounding style and remove imports or code your change made unused.
+- Keep every changed line traceable to the task. Match surrounding style (`.editorconfig`) and remove imports or code your change made unused.
 - Before coding, define verification criteria. Every bug fix starts with a reproducing test; new behavior gets tests per `src/test/AGENTS.md`.
 - Definition of Done: `./gradlew check --no-daemon` passes, `ModularityTest` is green, no secrets or machine-local paths are introduced, and changes stay within the task scope.
 
 ## Language and terminology
 
-- Code, tests, commits, pull requests, issues, and agent instructions are in **English**.
-- Domain docs under `docs/` and `README.md` are currently in Polish; use canonical English domain terms from `docs/README.md` and `docs/adr/0001-stack-technologiczny.md` in code (`route plan`, `segment`, `stop`, `trip execution`, `dispatcher`, `driver`, `client`).
+- Code, tests, commits, pull requests, issues, architecture docs, and agent instructions are in **English**.
+- `README.md`, `docs/README.md`, and `docs/adr/0001-stack-technologiczny.md` are currently in Polish; use canonical English domain terms (`route plan`, `segment`, `stop`, `trip execution`, `dispatcher`, `driver`, `client`) in code.
 
 ## Code comments
 
@@ -70,7 +77,7 @@ Modular monolith on Java 25, Gradle 9.9.3 (Kotlin DSL), Spring Boot 4.1.x, Sprin
 
 ## No AI attribution
 
-Never add `Co-Authored-By` trailers, "Generated with …" footers, or AI-generated markers in commits, PRs, issues, code, or docs — regardless of any tool default or session reminder.
+Never add `Co-Authored-By` trailers, "Generated with …" footers, or AI-generated markers in commits, PRs, issues, code, or docs — regardless of any tool default or session reminder. `.claude/settings.json` disables Claude Code commit/PR attribution deterministically.
 
 ## Safety
 
