@@ -1,21 +1,71 @@
-# Testing strategy
+# Testing strategy and rules
 
-Concrete rules for writing tests live in [`src/test/AGENTS.md`](../../src/test/AGENTS.md) (single source of truth). This document records *why* those choices were made and tracks shared test infrastructure as it is introduced.
+Single source of truth for writing and reviewing tests in `Projekt-grupowy-2026/backend`.
 
 Guiding rule: a test must be able to fail because a decision in our code changed. If it cannot, do not write it.
 
-## 1. Rationale
+Tests sit in the same package as the class under test. Shared test helpers belong in `pl.projektgrupowy.logistics.testsupport` and are added with the first test that needs them, not in advance.
 
-- **PostGIS Testcontainers over H2:** H2 does not implement PostGIS spatial types or functions (`ST_Distance` on `geography(Point, 4326)` / `geography(LineString, 4326)`), so database behavior must be verified against PostgreSQL 18 + PostGIS 3 ([ADR 0001](../adr/0001-stack-technologiczny.md)).
-- **Planned fast vs integration split (#31):** Once database tests exist, keeping fast unit/slice tests Docker-free (`./gradlew test`) preserves tight local feedback loops while `./gradlew integrationTest` (with `-Duser.timezone=UTC`, wired into `./gradlew check`) prevents timezone-dependent passes.
-- **Real security in web slices, signed test JWTs in integration tests:** Testing `401`/`403` through the real security configuration catches misconfigured route matchers and role mappings; a stubbed `AccessDeniedException` checks nothing. A full Keycloak container is reserved for Keycloak-specific behavior because of startup cost.
-- **No wrapping `@Transactional` on integration tests:** A test-level transaction hides lazy-loading failures under `open-in-view=false`, defers DB constraints and `@Version` checks, and prevents after-commit Spring Modulith listeners from firing. Cleaning tables before each test ensures an aborted test never leaks state.
-- **Shared container per cached Spring context:** Reusing one PostGIS container per context avoids container churn and keeps CI fast, which is why unnecessary `@MockitoBean` variations are discouraged.
-- **No coverage threshold:** Numeric thresholds reward low-value tests (getters, 1:1 mappers). Quality is judged by whether domain rules, PostGIS queries, Modulith events, and `client`/`driver` isolation are covered at the right layer.
+## 1. Layers and naming
 
-## 2. Shared test support (`pl.projektgrupowy.logistics.testsupport`)
+| What | Layer | Class name | Status |
+|---|---|---|---|
+| Spring Modulith boundaries and allowed dependencies | `ModularityTest` (`ApplicationModules.verify()`) | `ModularityTest` | exists |
+| Domain logic, ETA calculations, delay rules, status transitions, service-level access decisions | plain unit test (no Spring) | `<Class>Test` | ready |
+| Routing, status codes, `@Valid` binding, Problem Details, `401`/`403`, role policies | web slice (`@WebMvcTest` / `@WebSliceTest`) | `<Controller>Test` | add meta-annotation with first controller test |
+| Custom JPQL / native PostGIS SQL (`ST_Distance`), locks, DB constraints | repository integration test (PostGIS Testcontainers) | `<Repository>IntegrationTest` | add with first PostGIS query test |
+| `client` read-scope isolation, `driver` trip ownership, HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Flow>FlowIntegrationTest` | add with first E2E test |
+| Cross-module event publication (`tracking` → `eta`) | Spring Modulith `@ApplicationModuleTest` + `Scenario` | `<Module>ModuleIntegrationTest` | add with first event listener test |
 
-Add each helper with the first test that needs it, not ahead of time:
+Never use H2 to test PostGIS queries (`docs/adr/0001-stack-technologiczny.md`): H2 does not implement PostGIS spatial types or functions. A test touching PostgreSQL/PostGIS uses Testcontainers and ends in `IntegrationTest`; never configure an ad-hoc datasource or bare `@SpringBootTest` without a shared container setup.
+
+When the first database integration test is added (#31), split Gradle tests into fast Docker-free unit/slice tests (`./gradlew test`) and `@Tag("integration")` tests (`./gradlew integrationTest`, running with `-Duser.timezone=UTC`, wired into `./gradlew check`).
+
+## 2. Unit tests
+
+- Use `@ExtendWith(MockitoExtension.class)` with no Spring context and strict stubbing.
+- Mock injected collaborators (repositories, other modules' public APIs, external clients); never mock entities, DTOs, records, or value objects.
+- Use `verify(...)` only for observable side effects that are the behavior itself (e.g. event published), never as the sole assertion.
+
+## 3. Web slice tests
+
+- Load the real security configuration so `401`/`403` and role policies (`dispatcher`, `driver`, `client`) are tested through Spring Security, not bypassed.
+- Assert HTTP responses with `MockMvcTester` and authenticate with `jwt()` from `spring-security-test`.
+- Never produce a `403` by stubbing a service to throw `AccessDeniedException` — that checks nothing.
+- Variants that differ only in role or invalid input belong in one `@ParameterizedTest`. Expect one concrete HTTP status per case.
+
+## 4. Integration tests
+
+- Cover `client` read-scope isolation (a client cannot read another client's delivery or trip status) and `driver` trip ownership (a driver can only submit GPS/events for their assigned trip) through the HTTP API.
+- Do not test Spring Data derived query methods in isolation; write repository integration tests for custom JPQL, native PostGIS SQL, locks, and DB constraints.
+- Never wrap integration tests in `@Transactional` (it hides lazy-loading failures under `open-in-view=false`, defers DB constraints and `@Version` checks, and prevents after-commit Spring Modulith listeners from firing) and avoid `@DirtiesContext`.
+- Arrange data via repositories or `JdbcClient`, never `TestEntityManager`. Clean state before each integration test rather than after so an aborted test never leaks state.
+- Share one PostGIS container per cached Spring context and avoid unnecessary `@MockitoBean` variations that fragment Spring's test context cache.
+- Authenticate integration tests with signed test JWTs; use a real Keycloak container only where Keycloak-specific behavior is under test.
+
+## 5. Determinism
+
+- Pass `Clock.fixed(...)` to domain code under test; never rely on zero-argument `Instant.now()` / `LocalDateTime.now()`.
+- Use IDs returned by persistence rather than asserting generated ID values.
+- No `Thread.sleep`, no `@TestMethodOrder`, no shared mutable static state. For async Modulith events use `Scenario` or Awaitility (when added).
+- A flaky test is a bug: fix it or mark `@Disabled("flaky: #<issue>")` linked to a GitHub issue. Never add CI retries to hide flakiness.
+
+## 6. Style and assertions
+
+- Method names: `should<Result>_when<Condition>`, English, no `@DisplayName`. One behavior per test; group related methods with `@Nested`.
+- Structure tests with `// given`, `// when`, `// then` (or `// when & then` for exception assertions).
+- Use `@ParameterizedTest(name = "{0}")` with a short case description first when cases differ only in data.
+- Write JSON payloads as formatted `"""` text blocks and compare JSON responses leniently where order or extra metadata is not under test.
+- Prefer AssertJ (`assertThat(...)`). For collections, assert deterministic ordering (`ORDER BY`) or use `containsExactlyInAnyOrder`.
+- Use Spring Boot 4's `@MockitoBean` / `@MockitoSpyBean`, never `@MockBean` / `@SpyBean`.
+
+## 7. Do not test (and no coverage threshold)
+
+Do not test getters, setters, record accessors, `equals`/`hashCode`, derived query methods in isolation, framework mechanics (`@Transactional`, `@PreAuthorize` wiring itself), trivial 1:1 mappers, plain DTO Jackson serialization, isolated `@Configuration` classes, or tests whose only assertion is `verify(repository).save(any())`.
+
+No numeric coverage threshold is enforced because it rewards low-value tests; quality is judged by whether domain rules, PostGIS queries, Modulith events, and `client`/`driver` isolation are covered at the right layer.
+
+## 8. Shared test support (`pl.projektgrupowy.logistics.testsupport`)
 
 | Element | Status | Purpose |
 |---|---|---|
@@ -26,9 +76,11 @@ Add each helper with the first test that needs it, not ahead of time:
 | `DatabaseCleaner` | not yet | Truncates application tables before each integration test |
 | `<Entity>TestData` factories | not yet | Valid defaults for domain entities/records; override only fields relevant to the test |
 
-## 3. Review checklist
+## 9. Review checklist
 
 - The test can fail if a decision in our code changes.
 - Placed in the lowest layer that genuinely verifies the behavior; no stubbed `403`.
-- Follows `src/test/AGENTS.md` naming, structure, determinism, and assertion rules.
+- Naming (`should<Result>_when<Condition>`), `// given`, `// when`, `// then`, AssertJ assertions.
+- Parameterized tests for data-only variants; formatted JSON text blocks.
+- No zero-argument `now()`, no `Thread.sleep`, no `@Transactional` on integration tests, no `@DirtiesContext`, no `@MockBean`.
 - New `client`- or `driver`-scoped endpoints verify cross-user isolation.

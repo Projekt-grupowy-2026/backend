@@ -9,7 +9,7 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 - `docs/architecture/` — living architecture guides (`modules.md`, `database.md`, `testing.md`); update them when module contracts, schema rules, or test infrastructure change.
 - `src/main/java/pl/projektgrupowy/logistics/` — Spring Modulith application; one top-level package per module (`access`, `planning`, `tracking`, `eta`).
 - `src/main/resources/application.yaml` — Spring Boot and local Docker Compose configuration.
-- `src/test/` — automated tests; read `src/test/AGENTS.md` before writing or changing any test.
+- `src/test/` — automated tests; follow `docs/architecture/testing.md` before writing or changing any test.
 - `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3 (`docker/postgres/`), Keycloak 26.8.2 (`docker/keycloak/realms/logistics-realm.json`), and local token helper (`docker/keycloak/token.sh`).
 - `.github/workflows/ci.yml` — CI pipeline.
 - `.agents/skills/github-issue/SKILL.md` (symlinked at `.claude/skills/github-issue`) — workflow for creating GitHub issues and updating Project #2.
@@ -42,7 +42,7 @@ Only the module skeleton exists so far; the rules below combine enforced code bo
 - **Database and spatial data:** WGS 84 `geography(Point, 4326)` for vehicle positions and stops, `geography(LineString, 4326)` for route segments, mapped via Hibernate Spatial (JTS) and measured with PostGIS (`ST_Distance`). Do not store coordinates as separate `latitude`/`longitude` columns or JSON. See `docs/architecture/database.md`.
 - **Authentication and authorization:** Backend will act as an OAuth2 Resource Server validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks.
 - **Domain time:** Inject `java.time.Clock` for domain time calculations (ETA, delays, trip timestamps); avoid zero-argument `Instant.now()` / `LocalDateTime.now()`.
-- **Tests:** Follow `src/test/AGENTS.md` (rationale in `docs/architecture/testing.md`).
+- **Tests:** Follow `docs/architecture/testing.md` (single source of truth for test layers, conventions, determinism, and review checklist).
 - **ADRs:** Patch upgrades within accepted minor lines (`4.1.x`, `2.1.x`, `26.8.x`) do not require a new ADR; crossing a minor or major line, or introducing a new architectural decision, requires a new ADR under `docs/adr/` (`docs/adr/0000-template.md`). Never edit an accepted ADR to change a decision.
 
 ## Working on a task
@@ -50,7 +50,7 @@ Only the module skeleton exists so far; the rules below combine enforced code bo
 - State assumptions before coding. If requirements allow multiple interpretations, list them and ask rather than guessing silently.
 - Write the minimum code that solves the task: no speculative abstractions, unrequested configurability, or unrelated refactoring.
 - Keep every changed line traceable to the task. Match surrounding style (`.editorconfig`) and remove imports or code your change made unused.
-- Before coding, define verification criteria. Every bug fix starts with a reproducing test; new behavior gets tests per `src/test/AGENTS.md`.
+- Before coding, define verification criteria. Every bug fix starts with a reproducing test; new behavior gets tests per `docs/architecture/testing.md`.
 - Definition of Done: `./gradlew check --no-daemon` passes, `ModularityTest` is green, no secrets or machine-local paths are introduced, and changes stay within the task scope.
 
 ## Language and terminology
