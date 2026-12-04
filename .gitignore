@@ -22,3 +22,7 @@ out/
 application-local.yaml
 application-local.yml
 application-local.properties
+
+### Local AI agent settings ###
+CLAUDE.local.md
+**/.claude/settings.local.json
