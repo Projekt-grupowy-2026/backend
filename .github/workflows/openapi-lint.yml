@@ -1,3 +1,4 @@
+
 name: OpenAPI lint
 
 on:
@@ -16,7 +17,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Lint OpenAPI contract
-        uses: redocly/cli-action@v1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          args: lint docs/api/openapi.yaml
+          node-version: 22
+
+      - name: Lint OpenAPI contract
+        run: npx @redocly/cli@latest lint docs/api/openapi.yaml --format=github-actions
