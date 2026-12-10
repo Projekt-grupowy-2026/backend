@@ -4,7 +4,7 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 
 ## Repository map
 
-- `docs/README.md` — domain responsibilities, roles, and core transport scenarios (Polish).
+- `docs/README.md` — domain responsibilities, roles, and core transport scenarios.
 - `docs/adr/` — architecture decision records (`0000-template.md` for new ADRs; `0001-stack-technologiczny.md` for the accepted stack).
 - `docs/architecture/` — living architecture guides (`modules.md`, `database.md`, `testing.md`); update them when module contracts, schema rules, or test infrastructure change.
 - `src/main/java/pl/projektgrupowy/logistics/` — Spring Modulith application; one top-level package per module (`access`, `planning`, `tracking`, `eta`).
@@ -55,8 +55,9 @@ Only the module skeleton exists so far; the rules below combine enforced code bo
 
 ## Language and terminology
 
-- Code, tests, commits, pull requests, issues, architecture docs, and agent instructions are in **English**.
-- `README.md`, `docs/README.md`, and `docs/adr/0001-stack-technologiczny.md` are currently in Polish; use canonical English domain terms (`route plan`, `segment`, `stop`, `trip execution`, `dispatcher`, `driver`, `client`) in code.
+- Code, tests, commits, pull requests, issues, and agent instructions are in **English**.
+- Project documentation — `README.md` and everything under `docs/` (ADRs, architecture guides) — is in **Polish**.
+- Use canonical English domain terms (`route plan`, `segment`, `stop`, `trip execution`, `dispatcher`, `driver`, `client`) in code.
 
 ## Code comments
 
