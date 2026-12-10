@@ -1,0 +1,22 @@
+name: OpenAPI lint
+
+on:
+  pull_request:
+    paths:
+      - 'docs/api/openapi.yaml'
+      - '.github/workflows/openapi-lint.yml'
+  push:
+    paths:
+      - 'docs/api/openapi.yaml'
+      - '.github/workflows/openapi-lint.yml'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Lint OpenAPI contract
+        uses: redocly/cli-action@v1
+        with:
+          args: lint docs/api/openapi.yaml

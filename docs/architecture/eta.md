@@ -1,0 +1,78 @@
+# Obliczanie ETA — szczegóły algorytmu MVP
+
+Ten dokument zawiera szczegóły implementacyjne algorytmu wybranego w [ADR 0003](../adr/0003-mvp-eta-algorithm.md). Progi i wzory znajdują się tutaj, a nie w ADR, aby można je było zmieniać bez przepisywania decyzji architektonicznej.
+
+## Konfiguracja
+
+| Właściwość | Wartość domyślna | Znaczenie |
+|---|---:|---|
+| `tracking.location-upload-interval` | `10s` | Zalecany interwał wysyłania próbek przez aplikację mobilną; konfiguracja klienta musi być krótsza od progu świeżości |
+| `eta.gps-freshness-threshold` | `30s` | Maksymalny wiek próbki, dla którego można użyć zmierzonej prędkości |
+| `eta.minimum-measured-speed-kmh` | `5` | Prędkość musi być większa od tej wartości, aby użyć jej w obliczeniu |
+| `eta.delay-tolerance` | `5m` | Dopuszczalne opóźnienie względem planowanego czasu |
+| `eta.stop-arrival-radius` | `100m` | Maksymalna odległość od punktu postoju, przy której uznajemy, że pojazd do niego dotarł |
+| `eta.recalculation-interval` | `30s` | Częstotliwość cyklicznego przeliczania ETA, także przy braku nowych GPS |
+
+Warunek konfiguracyjny: `tracking.location-upload-interval < eta.gps-freshness-threshold`. Wartości są domyślne dla MVP i mogą zostać zmienione bez zmiany kodu algorytmu.
+
+## Odległość
+
+MVP używa odcinka prostego między kolejnymi punktami. Odległość pozostała do celu jest mierzona od ostatniej znanej pozycji GPS, jeśli taka istnieje. Nieaktualna pozycja nadal określa punkt początkowy obliczenia odległości, ale nie jest używana do wyznaczania bieżącej prędkości.
+
+Jeżeli nie ma żadnej pozycji GPS dla przejazdu, jako pozostałą odległość przyjmujemy pełną długość odcinka. Jeżeli ostatnia pozycja znajduje się poza odcinkiem, do MVP przyjmujemy odległość od rzutu tej pozycji na odcinek do jego końca; wykrywanie zjazdu z trasy i ponowne wyznaczanie trasy są poza zakresem.
+
+## Prędkość
+
+Próbka jest świeża, jeżeli:
+
+`calculationInstant - recordedAt <= gpsFreshnessThreshold`
+
+oraz jej czas nie wykracza poza dopuszczalną tolerancję przyszłego czasu. Dla świeżej próbki z prędkością większą niż `minimumMeasuredSpeedKmh` używamy prędkości zmierzonej. W przeciwnym razie używamy średniej prędkości planowanej:
+
+```text
+plannedAverageSpeedKmh = plannedDistanceMeters / plannedDurationSeconds * 3.6
+```
+
+Prędkość planowana musi być dodatnia. Jeżeli nie da się jej wyznaczyć, ETA jest niedostępne — nie podstawiamy arbitralnej wartości.
+
+## Postoje i ETA do kolejnych punktów
+
+Dla punktu docelowego obliczamy sumę pozostałego czasu jazdy oraz czasu postojów, które należy jeszcze obsłużyć przed dotarciem do tego punktu.
+
+- Dla postoju `PLANNED`, przy którym pojazd już się znajduje (odległość od ostatniej znanej pozycji do lokalizacji postoju nie większa niż `stop-arrival-radius`), dodajemy cały planowany czas postoju.
+- Dla postoju `IN_PROGRESS` dodajemy tylko pozostały czas:
+
+```text
+remainingStopSeconds = max(0,
+  plannedStopDurationSeconds - elapsedSecondsSinceStopStarted)
+```
+
+- Postoje, do których pojazd jeszcze nie dotarł, nie wpływają na ETA do wcześniejszego punktu.
+
+## Wzór
+
+```text
+remainingDrivingSeconds = remainingDistanceMeters / (effectiveSpeedKmh / 3.6)
+ETA = calculationInstant + remainingStopSeconds + remainingDrivingSeconds
+```
+
+Czas wynikowy zaokrąglamy do pełnej sekundy dopiero na końcu. Status `DELAYED` ustawiamy, gdy:
+
+```text
+estimatedArrivalAt > plannedArrivalAt + delayTolerance
+```
+
+`delayMinutes` to dodatnia liczba pełnych minut opóźnienia względem `plannedArrivalAt`. Dla stanów `ON_TIME`, `UNKNOWN` i `NOT_APPLICABLE` API zwraca `0` albo `null` zgodnie z kontraktem OpenAPI; implementacja musi zachować jedną konwencję.
+
+## Wyzwalacze przeliczenia
+
+1. Nowa próbka GPS została zapisana.
+2. Krok przejazdu został rozpoczęty lub zakończony.
+3. Przejazd został rozpoczęty lub zakończony.
+4. Zadziałał harmonogram `eta.recalculation-interval`.
+
+Odczyt API pobiera ostatni zapisany wynik. Nie wykonuje kosztownego obliczenia synchronicznie.
+
+## Testy
+
+Testy jednostkowe używają `Clock.fixed(...)`. Należy sprawdzić m.in. próbkę świeżą i przeterminowaną, brak GPS, prędkość dokładnie na progu, postój `PLANNED` przy pojeździe, postój `IN_PROGRESS`, granicę tolerancji opóźnienia i zakończony przejazd. Testy zapytań przestrzennych uruchamiają PostgreSQL z PostGIS przez Testcontainers.

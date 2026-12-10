@@ -1,0 +1,1061 @@
+openapi: 3.1.0
+info:
+  title: Logistics Backend MVP API
+  version: 1.1.0
+  summary: REST contract for dispatcher and driver MVP workflows.
+  description: |-
+    Draft contract for the logistics backend MVP. It is aligned with ADRs 0002–0004. The ADRs and this contract must be reviewed by the backend, frontend, and mobile teams before being treated as Accepted.
+
+    All endpoints are protected by a Keycloak bearer JWT. Role requirements are documented with the `x-required-role` operation extension. Resource ownership is checked by the backend in addition to the role.
+
+    Trip and step lifecycle rules are defined in docs/architecture/domain.md. Route plans use DRAFT and ASSIGNED; execution state is recorded on trip executions and trip-step executions.
+servers:
+- url: http://localhost:8080
+  description: Local development server (HTTPS is required outside local 
+    development).
+tags:
+- name: Routes
+  description: Route-plan CRUD and driver assignment (dispatcher).
+- name: Driver
+  description: Driver's assigned route plans.
+- name: Trips
+  description: Trip execution lifecycle and active trips.
+- name: Tracking
+  description: GPS ingestion and latest vehicle position.
+- name: ETA
+  description: Estimated arrival and delay information.
+security:
+- bearerAuth: []
+paths:
+  /api/v1/routes:
+    get:
+      tags: [Routes]
+      operationId: listRoutes
+      summary: List route plans
+      x-required-role: dispatcher
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page number.
+        schema: {type: integer, minimum: 0, default: 0}
+      - name: size
+        in: query
+        description: Maximum number of route plans per page.
+        schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Route plans returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, size, totalItems]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/RoutePlan'}
+                  page: {type: integer}
+                  size: {type: integer}
+                  totalItems: {type: integer}
+              example:
+                items:
+                - &id001
+                  id: 8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11
+                  name: Gdansk-Warsaw delivery
+                  status: DRAFT
+                  plannedStartAt:
+                  startPointName: Gdansk depot
+                  startAt:
+                  endPointName: Warsaw warehouse
+                  endAt:
+                  createdAt: '2026-12-10T08:00:00Z'
+                  updatedAt: '2026-12-10T08:00:00Z'
+                  points: &id003
+                  - id: a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1
+                    sequence: 1
+                    pointType: START
+                    name: Gdansk depot
+                    location:
+                      latitude: 54.352
+                      longitude: 18.6466
+                  - id: b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2
+                    sequence: 2
+                    pointType: STOP
+                    name: Lodz warehouse
+                    location:
+                      latitude: 51.7592
+                      longitude: 19.455
+                    stopType: UNLOADING
+                  - id: c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3
+                    sequence: 3
+                    pointType: END
+                    name: Warsaw warehouse
+                    location:
+                      latitude: 52.2297
+                      longitude: 21.0122
+                page: 0
+                size: 20
+                totalItems: 1
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/ServerError'}
+    post:
+      tags: [Routes]
+      operationId: createRoute
+      summary: Create a route plan
+      x-required-role: dispatcher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoutePlanRequest'}
+            example:
+              name: Gdansk-Warsaw delivery
+              points: &id002
+              - pointType: START
+                name: Gdansk depot
+                location:
+                  latitude: 54.352
+                  longitude: 18.6466
+              - pointType: STOP
+                name: Lodz warehouse
+                location:
+                  latitude: 51.7592
+                  longitude: 19.455
+              - pointType: END
+                name: Warsaw warehouse
+                location:
+                  latitude: 52.2297
+                  longitude: 21.0122
+      responses:
+        '201':
+          description: Route plan created.
+          headers:
+            Location:
+              description: URI of the created route plan.
+              schema: {type: string, format: uri-reference}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RoutePlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/routes/{routeId}:
+    parameters:
+    - $ref: '#/components/parameters/RouteId'
+    get:
+      tags: [Routes]
+      operationId: getRoute
+      summary: Get a route plan
+      x-required-role: dispatcher
+      responses:
+        '200':
+          description: Route plan returned.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RoutePlan'}
+              example: *id001
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/ServerError'}
+    put:
+      tags: [Routes]
+      operationId: updateRoute
+      summary: Replace a route plan
+      description: A route cannot be changed after a trip execution has started.
+        The complete ordered step list is replaced.
+      x-required-role: dispatcher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoutePlanRequest'}
+            example:
+              name: Gdansk-Warsaw delivery (updated)
+              points: *id002
+      responses:
+        '200':
+          description: Route plan updated.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RoutePlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '500': {$ref: '#/components/responses/ServerError'}
+    delete:
+      tags: [Routes]
+      operationId: deleteRoute
+      summary: Delete a route plan
+      description: A route can be deleted only when it has no active assignment 
+        and no trip execution.
+      x-required-role: dispatcher
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Route plan deleted. No response body.
+  /api/v1/routes/{routeId}/assignments:
+    parameters:
+    - $ref: '#/components/parameters/RouteId'
+    post:
+      tags: [Routes]
+      operationId: assignDriver
+      summary: Assign a driver to a route plan
+      x-required-role: dispatcher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [driverParticipantId]
+              properties:
+                driverParticipantId: {type: string, format: uuid}
+            example:
+              driverParticipantId: 7ad5bb8c-55f8-44b2-8a3d-1d3e2e7e5d10
+      responses:
+        '201':
+          description: Driver assigned and a planned trip execution created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RouteAssignment'}
+              example:
+                id: b6a0a5d4-c3f2-4c2b-9f8a-6c8c0f1a2b3c
+                routeId: 8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11
+                driverParticipantId: 7ad5bb8c-55f8-44b2-8a3d-1d3e2e7e5d10
+                tripId: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                assignedAt: '2026-12-10T08:15:00Z'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/driver/routes:
+    get:
+      tags: [Driver]
+      operationId: listMyAssignedRoutes
+      summary: List routes assigned to the authenticated driver
+      x-required-role: driver
+      responses:
+        '200':
+          description: Assigned routes returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [tripId, assignmentId, route]
+                      properties:
+                        tripId: {type: string, format: uuid}
+                        assignmentId: {type: string, format: uuid}
+                        route: {$ref: '#/components/schemas/RoutePlan'}
+              example:
+                items:
+                - tripId: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                  assignmentId: b6a0a5d4-c3f2-4c2b-9f8a-6c8c0f1a2b3c
+                  route:
+                    id: 8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11
+                    name: Gdansk-Warsaw delivery
+                    status: ASSIGNED
+                    plannedStartAt: '2026-12-10T08:30:00Z'
+                    startPointName: Gdansk depot
+                    startAt: '2026-12-10T08:30:00Z'
+                    endPointName: Warsaw warehouse
+                    endAt: '2026-12-10T14:00:00Z'
+                    createdAt: '2026-12-10T08:00:00Z'
+                    updatedAt: '2026-12-10T08:00:00Z'
+                    points: *id003
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips:
+    get:
+      tags: [Trips]
+      operationId: listTrips
+      summary: List trips for dispatcher monitoring, including latest position 
+        and ETA
+      x-required-role: dispatcher
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [PLANNED, IN_PROGRESS, COMPLETED]
+      responses:
+        '200':
+          description: Trip executions returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TripMonitoringItem'
+              example:
+                items:
+                - id: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                  assignmentId: b6a0a5d4-c3f2-4c2b-9f8a-6c8c0f1a2b3c
+                  routePlanId: 8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11
+                  status: IN_PROGRESS
+                  startedAt: '2026-12-10T08:30:00Z'
+                  completedAt:
+                  lastPosition:
+                    recordedAt: '2026-12-10T09:05:12Z'
+                    receivedAt: '2026-12-10T09:05:13Z'
+                    position:
+                      latitude: 54.352
+                      longitude: 18.6466
+                    speedKmh: 63.5
+                    sharingState: ENABLED
+                  eta:
+                    tripId: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                    routeStepId: 5b5e8c82-b08c-4c73-b56b-7756bb8a4c20
+                    estimatedArrivalAt: '2026-12-10T10:15:00Z'
+                    delayMinutes: 0
+                    delayStatus: ON_TIME
+                    calculatedAt: '2026-12-10T09:05:13Z'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips/{tripId}/start:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    post:
+      tags: [Trips]
+      operationId: startTrip
+      summary: Start an assigned trip
+      x-required-role: driver
+      responses:
+        '200':
+          description: Trip started.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripExecution'}
+              example:
+                id: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                assignmentId: b6a0a5d4-c3f2-4c2b-9f8a-6c8c0f1a2b3c
+                routePlanId: 8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11
+                status: IN_PROGRESS
+                startedAt: '2026-12-10T08:30:00Z'
+                completedAt:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips/{tripId}/finish:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    post:
+      tags: [Trips]
+      operationId: finishTrip
+      summary: Complete an assigned trip
+      x-required-role: driver
+      responses:
+        '200':
+          description: Trip completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripExecution'}
+              example:
+                id: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                assignmentId: b6a0a5d4-c3f2-4c2b-9f8a-6c8c0f1a2b3c
+                routePlanId: 8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11
+                status: COMPLETED
+                startedAt: '2026-12-10T08:30:00Z'
+                completedAt: '2026-12-10T14:25:00Z'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips/{tripId}/steps/{stepId}/start:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    - $ref: '#/components/parameters/StepId'
+    post:
+      tags: [Trips]
+      operationId: startTripStep
+      summary: Start the next segment or stop in a trip
+      description: Only the next PLANNED step may be started; the trip must be 
+        IN_PROGRESS.
+      x-required-role: driver
+      responses:
+        '200':
+          description: Step execution started.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripStepExecution'}
+              example:
+                id: 21f2a9e0-c5e8-4ef0-9f3e-01d2e3f4a5b6
+                tripId: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                stepId: 5b5e8c82-b08c-4c73-b56b-7756bb8a4c20
+                status: IN_PROGRESS
+                startedAt: '2026-12-10T08:31:00Z'
+                completedAt:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips/{tripId}/steps/{stepId}/finish:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    - $ref: '#/components/parameters/StepId'
+    post:
+      tags: [Trips]
+      operationId: finishTripStep
+      summary: Complete the active segment or stop
+      description: Only an IN_PROGRESS step may be completed.
+      x-required-role: driver
+      responses:
+        '200':
+          description: Step execution completed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripStepExecution'}
+              example:
+                id: 21f2a9e0-c5e8-4ef0-9f3e-01d2e3f4a5b6
+                tripId: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                stepId: 5b5e8c82-b08c-4c73-b56b-7756bb8a4c20
+                status: COMPLETED
+                startedAt: '2026-12-10T08:31:00Z'
+                completedAt: '2026-12-10T14:20:00Z'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips/{tripId}/locations:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    post:
+      tags: [Tracking]
+      operationId: ingestVehicleLocation
+      summary: Submit a GPS position and speed sample
+      description: The authenticated driver must own the trip. Driver identity 
+        is derived from the JWT and is not accepted in the request body.
+      x-required-role: driver
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LocationIngestionRequest'}
+            example:
+              recordedAt: '2026-12-10T09:05:12Z'
+              position:
+                latitude: 54.3520
+                longitude: 18.6466
+              speedKmh: 63.5
+      responses:
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '500': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Location sample created for the trip.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LocationSample'}
+              example:
+                recordedAt: '2026-12-10T09:05:12Z'
+                receivedAt: '2026-12-10T09:05:13Z'
+                position: {latitude: 54.3520, longitude: 18.6466}
+                speedKmh: 63.5
+                sharingState: ENABLED
+  /api/v1/trips/{tripId}/locations/latest:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [Tracking]
+      operationId: getLatestVehicleLocation
+      summary: Get the latest GPS sample for a trip
+      x-required-role: dispatcher
+      responses:
+        '200':
+          description: Latest position returned.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LocationSample'}
+              example:
+                recordedAt: '2026-12-10T09:05:12Z'
+                receivedAt: '2026-12-10T09:05:13Z'
+                position: {latitude: 54.3520, longitude: 18.6466}
+                speedKmh: 63.5
+                sharingState: ENABLED
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/trips/{tripId}/eta:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [ETA]
+      operationId: getTripEta
+      summary: Get ETA values for the trip route points
+      description: The response may contain a null estimatedArrivalAt when ETA 
+        is unavailable or the trip is completed.
+      x-required-role: dispatcher
+      responses:
+        '200':
+          description: ETA state returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripEtaCollection'
+              example:
+              - tripId: 6d5f7c11-22e3-44a5-8899-aabbccddeeff
+                routeStepId: b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2
+                estimatedArrivalAt: '2026-12-10T10:15:00Z'
+                delayMinutes: 0
+                delayStatus: ON_TIME
+                calculatedAt: '2026-12-10T09:05:13Z'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/ServerError'}
+  /api/v1/drivers:
+    get:
+      tags:
+      - Driver
+      operationId: listDrivers
+      summary: List available drivers
+      description: Returns participants that have the driver role in Keycloak.
+      x-required-role: dispatcher
+      responses:
+        '200':
+          description: Drivers returned.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Driver'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/v1/trips/{tripId}:
+    parameters:
+    - $ref: '#/components/parameters/TripId'
+    get:
+      tags:
+      - Trips
+      operationId: getTrip
+      summary: Get trip execution with planned, actual and ETA data for each 
+        point
+      x-required-role: dispatcher
+      responses:
+        '200':
+          description: Trip details returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token from the logistics realm; issuer and 
+        logistics-backend audience are validated by the backend.
+  parameters:
+    RouteId:
+      name: routeId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    StepId:
+      name: stepId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    BadRequest:
+      description: Malformed request or invalid field value.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+    Unauthorized:
+      description: Missing, invalid, or expired bearer token.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+    Forbidden:
+      description: The caller lacks the required role or resource ownership.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+    NotFound:
+      description: Resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+    Conflict:
+      description: Operation conflicts with the current resource state.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+    UnprocessableEntity:
+      description: Request is syntactically valid but violates a domain 
+        validation rule.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+    ServerError:
+      description: Unexpected server failure.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ProblemDetail'}
+  schemas:
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details response with stable application 
+        extensions.
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer, minimum: 400, maximum: 599}
+        detail: {type: string}
+        instance: {type: string, format: uri-reference}
+        code:
+          type: string
+          description: Stable machine-readable application error code.
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}
+      required: [title, status]
+      additionalProperties: true
+    GeoPoint:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude]
+      properties:
+        latitude: {type: number, minimum: -90, maximum: 90}
+        longitude: {type: number, minimum: -180, maximum: 180}
+    GeoLineString:
+      type: object
+      additionalProperties: false
+      required: [type, coordinates]
+      properties:
+        type: {const: LineString}
+        coordinates:
+          type: array
+          minItems: 2
+          items:
+            type: array
+            prefixItems:
+            - {type: number, minimum: -180, maximum: 180, description: Longitude}
+            - {type: number, minimum: -90, maximum: 90, description: Latitude}
+            minItems: 2
+            maxItems: 2
+    RoutePlanRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - points
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        points:
+          type: array
+          minItems: 2
+          items:
+            $ref: '#/components/schemas/RoutePointInput'
+    RoutePlan:
+      type: object
+      required:
+      - id
+      - name
+      - status
+      - createdAt
+      - updatedAt
+      - startPointName
+      - endPointName
+      - points
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - ASSIGNED
+        plannedStartAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        startPointName:
+          type: string
+        startAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        endPointName:
+          type: string
+        endAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoutePoint'
+    ExecutionStatus:
+      type: string
+      enum: [PLANNED, IN_PROGRESS, COMPLETED]
+    RouteAssignment:
+      type: object
+      required: [id, routeId, driverParticipantId, tripId, assignedAt]
+      properties:
+        id: {type: string, format: uuid}
+        routeId: {type: string, format: uuid}
+        driverParticipantId: {type: string, format: uuid}
+        tripId: {type: string, format: uuid}
+        assignedAt: {type: string, format: date-time}
+    TripExecution:
+      type: object
+      required:
+      - id
+      - assignmentId
+      - routePlanId
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignmentId:
+          type: string
+          format: uuid
+        routePlanId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ExecutionStatus'
+        startedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TripStepExecution:
+      allOf:
+      - $ref: '#/components/schemas/TripStepExecutionBase'
+      - type: object
+        properties:
+          startedAt:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          completedAt:
+            type:
+            - string
+            - 'null'
+            format: date-time
+      unevaluatedProperties: false
+    LocationIngestionRequest:
+      type: object
+      additionalProperties: false
+      required: [recordedAt, position, speedKmh]
+      properties:
+        recordedAt: {type: string, format: date-time, description: Device 
+            measurement time.}
+        position: {$ref: '#/components/schemas/GeoPoint'}
+        speedKmh: {type: number, minimum: 0}
+    LocationSample:
+      type: object
+      required:
+      - recordedAt
+      - receivedAt
+      - position
+      - speedKmh
+      - sharingState
+      properties:
+        recordedAt: {type: string, format: date-time}
+        receivedAt: {type: string, format: date-time}
+        position: {$ref: '#/components/schemas/GeoPoint'}
+        speedKmh: {type: number, minimum: 0}
+        sharingState:
+          type: string
+          enum:
+          - ENABLED
+          - DISABLED
+    TripEta:
+      type: object
+      required:
+      - tripId
+      - routeStepId
+      - estimatedArrivalAt
+      - delayMinutes
+      - delayStatus
+      - calculatedAt
+      properties:
+        tripId:
+          type: string
+          format: uuid
+        routeStepId:
+          type: string
+          format: uuid
+        estimatedArrivalAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        delayMinutes:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+        delayStatus:
+          type: string
+          enum:
+          - ON_TIME
+          - DELAYED
+          - UNKNOWN
+          - NOT_APPLICABLE
+        calculatedAt:
+          type: string
+          format: date-time
+    RoutePointInput:
+      type: object
+      additionalProperties: false
+      required:
+      - pointType
+      - name
+      - location
+      properties:
+        pointType:
+          type: string
+          enum:
+          - START
+          - STOP
+          - END
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        stopType:
+          type: string
+          enum:
+          - UNLOADING
+          - LOADING
+          - DRIVER_BREAK
+          - OTHER
+    RoutePoint:
+      type: object
+      required:
+      - id
+      - sequence
+      - pointType
+      - name
+      - location
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          minimum: 1
+        pointType:
+          type: string
+          enum:
+          - START
+          - STOP
+          - END
+        name:
+          type: string
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        stopType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - UNLOADING
+          - LOADING
+          - DRIVER_BREAK
+          - OTHER
+          - 
+    TripStepExecutionBase:
+      type: object
+      required:
+      - id
+      - tripId
+      - stepId
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        tripId:
+          type: string
+          format: uuid
+        stepId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ExecutionStatus'
+    Driver:
+      type: object
+      required:
+      - id
+      - displayName
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+    TripStepDetails:
+      type: object
+      required:
+      - point
+      - execution
+      - plannedStartAt
+      - plannedEndAt
+      - eta
+      properties:
+        point:
+          $ref: '#/components/schemas/RoutePoint'
+        execution:
+          $ref: '#/components/schemas/TripStepExecution'
+        eta:
+          oneOf:
+          - $ref: '#/components/schemas/TripEta'
+          - type: 'null'
+        plannedStartAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        plannedEndAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TripDetails:
+      type: object
+      required:
+      - trip
+      - route
+      - steps
+      properties:
+        trip:
+          $ref: '#/components/schemas/TripExecution'
+        route:
+          $ref: '#/components/schemas/RoutePlan'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripStepDetails'
+    TripMonitoringItem:
+      type: object
+      required:
+      - id
+      - assignmentId
+      - routePlanId
+      - status
+      - lastPosition
+      - eta
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignmentId:
+          type: string
+          format: uuid
+        routePlanId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ExecutionStatus'
+        startedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        lastPosition:
+          oneOf:
+          - $ref: '#/components/schemas/LocationSample'
+          - type: 'null'
+        eta:
+          oneOf:
+          - $ref: '#/components/schemas/TripEta'
+          - type: 'null'
+    TripEtaCollection:
+      type: array
+      items:
+        $ref: '#/components/schemas/TripEta'
