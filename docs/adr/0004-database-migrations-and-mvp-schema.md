@@ -18,7 +18,7 @@ Pełna lista tabel, kolumn, indeksów i ograniczeń jest dokumentacją rozwijan�
 - Migracje są dopisywane, a nie edytowane po wdrożeniu do współdzielonego środowiska.
 - Hibernate działa z `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
 - Rozszerzenie PostGIS musi być dostępne przed uruchomieniem migracji. Obecny bootstrap Dockera już je włącza.
-- Tabela Spring Modulith `event_publication` otrzymuje jawną migrację Flyway. Nie zakładamy, że starter JPA utworzy ją automatycznie przy `ddl-auto: validate`. DDL migracji musi odpowiadać wersji Spring Modulith używanej w projekcie, a test integracyjny ma potwierdzać start aplikacji i zapis/oznaczanie publikacji zdarzeń.
+- Tabela Spring Modulith `event_publication` otrzymuje jawną migrację Flyway. Nie polegamy na automatycznym tworzeniu schematu przez starter przy `ddl-auto: validate`. DDL musi odpowiadać wersji `spring-modulith-starter-jpa` używanej w projekcie (2.1.3); test integracyjny ma potwierdzać start aplikacji oraz zapis i oznaczanie publikacji zdarzeń.
 
 ### 2. Podział migracji między moduły
 

@@ -1,17 +1,57 @@
 # Model bazy danych MVP
 
-Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0004-database-migrations-and-mvp-schema.md). Wszystkie tabele MVP znajdują się w schemacie `public`; logiczny właściciel tabeli jest wskazany w nazwie sekcji. Typy przestrzenne są typu PostGIS `geography` w układzie WGS 84.
+Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0004-database-migrations-and-mvp-schema.md). Wszystkie tabele aplikacyjne MVP znajdują się w schemacie `public` bazy `logistics`; logiczny właściciel tabeli jest wskazany w nazwie sekcji. Typy przestrzenne są typu PostGIS `geography` w układzie WGS 84.
 
-## Migracje
+## Konwencje dotyczące bazy danych
 
-- Flyway: `src/main/resources/db/migration/`.
-- Nazewnictwo: `V{version}__{module}_{description}.sql`.
+### Bazy danych
+
+- Aplikacja korzysta z PostgreSQL 18 i PostGIS 3.7, zgodnie z [ADR 0001](../adr/0001-stack-technologiczny.md).
+- Instancja PostgreSQL udostępnia dwie oddzielne bazy: `logistics` dla danych aplikacji oraz `keycloak` dla Keycloak.
+- Rozszerzenie PostGIS jest instalowane wyłącznie w bazie `logistics`. Baza `keycloak` nie przechowuje danych aplikacyjnych i nie wymaga PostGIS.
+- Wszystkie tabele aplikacyjne opisane w tym dokumencie należą do schematu `public` bazy `logistics`.
+
+### Migracje
+
+- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/`.
+- Nazwy migracji mają format `V{version}__{module}_{description}.sql`, np. `V1__access_initial_schema.sql`.
+- Migracje są dopisywane, a nie edytowane po zastosowaniu we współdzielonym środowisku.
+- Hibernate używa `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
+- Rozszerzenie PostGIS jest instalowane przez bootstrap bazy przed uruchomieniem Flyway, czyli przed migracjami tworzącymi kolumny przestrzenne.
+- Migracja tabeli `event_publication` musi odpowiadać wersji Spring Modulith i wybranemu starterowi JPA.
 - Kolejność zależności: `access`, `planning`, `tracking`, `eta`, a następnie elementy infrastrukturalne wymagane przez Spring Modulith.
-- `spring.jpa.hibernate.ddl-auto=validate`.
 - Migracje zastosowane we współdzielonym środowisku są niezmienne.
-- Rozszerzenie PostGIS jest instalowane przez bootstrap bazy przed uruchomieniem Flyway.
+- Dla MVP stosujemy jeden katalog i jedną historię migracji Flyway.
 
-## `access.participant`
+### Nazewnictwo
+
+- Nazwy tabel, kolumn, ograniczeń i indeksów zapisujemy małymi literami w `snake_case`.
+- Nazwy tabel są w liczbie pojedynczej, np. `route_plan`, `trip_execution`, `vehicle_position`.
+- Nie używamy słów zarezerwowanych przez PostgreSQL jako nazw tabel i kolumn.
+- Klucze główne nazywamy `id`; klucze obce nazywamy od wskazywanego zasobu z sufiksem `_id`, np. `route_plan_id`.
+- Ograniczenia nazywamy według wzorców `pk_{table}`, `fk_{table}_{target}`, `uq_{table}_{columns}`, `ck_{table}_{rule}`.
+- Indeksy nazywamy według wzorców `idx_{table}_{columns}` lub `uq_{table}_{columns}` dla indeksów unikalnych. Indeksy częściowe mają nazwy opisujące warunek, np. `uq_trip_execution_active_assignment`.
+
+### Typy i czas
+
+- Identyfikatory są typu `UUID`.
+- Czas zapisujemy jako `TIMESTAMPTZ`; API przekazuje znaczniki czasu w ISO 8601/RFC 3339.
+- Współrzędne i geometrie przechowujemy jako PostGIS `GEOGRAPHY(POINT, 4326)` lub `GEOGRAPHY(LINESTRING, 4326)`, a odległości przestrzenne obliczamy w metrach, np. przez `ST_Distance`.
+- Nie przechowujemy współrzędnych jako osobnych kolumn szerokości i długości geograficznej ani jako JSON.
+- Kolumny `created_at` mogą mieć domyślną wartość `CURRENT_TIMESTAMP` po stronie bazy.
+- Czas domenowy (np. moment rozpoczęcia lub zakończenia przejazdu) jest wyznaczany w aplikacji z użyciem wstrzykniętego `Clock`, a nie przez bezpośrednie wywołanie `Instant.now()` w logice domenowej.
+- Wartości wyliczeniowe przechowujemy jako `TEXT` z ograniczeniem `CHECK`; w JPA mapujemy je jako `EnumType.STRING`.
+
+### Własność tabel i granice modułów
+
+- `access` jest właścicielem `participant`.
+- `planning` jest właścicielem `route_plan`, `route_step`, `route_segment`, `route_stop` i `route_assignment`.
+- `tracking` jest właścicielem `trip_execution`, `trip_step_execution` i `vehicle_position`.
+- `eta` jest właścicielem `trip_step_eta`.
+- `event_publication` jest tabelą infrastrukturalną Spring Modulith, a nie tabelą domenową.
+- Klucze obce mogą łączyć tabele różnych modułów, ponieważ MVP korzysta z jednej bazy. Kod Java komunikuje się przez publiczne API modułów i identyfikatory; nie tworzy relacji JPA do encji z pakietów `internal` innych modułów. Właściciel modułu kontroluje zapis swoich tabel.
+
+## `participant` (moduł `access`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -22,7 +62,7 @@ Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0
 
 Role pozostają w Keycloak i nie są kopiowane do lokalnej tabeli.
 
-## `planning.route_plan`
+## `route_plan` (moduł `planning`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -32,17 +72,17 @@ Role pozostają w Keycloak i nie są kopiowane do lokalnej tabeli.
 | `planned_start_at` | `TIMESTAMPTZ` | planowany początek; może być NULL do czasu zaplanowania |
 | `start_point_name` | `TEXT` | NOT NULL |
 | `start_point` | `GEOGRAPHY(POINT, 4326)` | NOT NULL |
-| `start_at` | `TIMESTAMPTZ` | planowany/uzgodniony czas początku, NULL jeśli nieustalony |
+| `planned_end_at` | `TIMESTAMPTZ` | planowany czas zakończenia trasy, NULL jeśli nieustalony |
 | `end_point_name` | `TEXT` | NOT NULL |
 | `end_point` | `GEOGRAPHY(POINT, 4326)` | NOT NULL |
-| `end_at` | `TIMESTAMPTZ` | planowany/uzgodniony czas końca, NULL jeśli nieustalony |
+
 | `created_by_participant_id` | `UUID` | NOT NULL, FK do `participant(id)` |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL |
 
 Tworzenie planu przyjmuje listę punktów. Geometria odcinków, odległość i orientacyjny czas są wyznaczane po stronie backendu.
 
-## `planning.route_step`
+## `route_step` (moduł `planning`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -53,7 +93,7 @@ Tworzenie planu przyjmuje listę punktów. Geometria odcinków, odległość i o
 | `(id, step_type)` | — | UNIQUE; cel dla złożonych FK z tabel szczegółowych |
 | `(route_plan_id, sequence_no)` | — | UNIQUE |
 
-## `planning.route_segment`
+## `route_segment` (moduł `planning`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -64,7 +104,7 @@ Tworzenie planu przyjmuje listę punktów. Geometria odcinków, odległość i o
 | `planned_duration_seconds` | `INTEGER` | NOT NULL, CHECK > 0; szacowana przez backend |
 | `planned_arrival_at` | `TIMESTAMPTZ` | planowany czas dotarcia, jeśli został wyznaczony |
 
-## `planning.route_stop`
+## `route_stop` (moduł `planning`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -78,7 +118,7 @@ Tworzenie planu przyjmuje listę punktów. Geometria odcinków, odległość i o
 
 Złożone klucze obce muszą gwarantować, że rekord `route_segment` wskazuje krok typu `SEGMENT`, a `route_stop` krok typu `STOP`. Samo sprawdzenie w kodzie aplikacji nie wystarcza.
 
-## `planning.route_assignment`
+## `route_assignment` (moduł `planning`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -90,7 +130,7 @@ Złożone klucze obce muszą gwarantować, że rekord `route_segment` wskazuje k
 
 Indeks częściowy UNIQUE na `route_plan_id WHERE revoked_at IS NULL` ogranicza plan do jednego aktywnego przypisania w MVP. Indeks na `driver_participant_id` wspiera pobieranie tras kierowcy.
 
-## `tracking.trip_execution`
+## `trip_execution` (moduł `tracking`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -105,7 +145,7 @@ Nie duplikujemy `driver_participant_id`; kierowca wynika z przypisania. Indeks c
 
 Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już rozpoczętej realizacji; ta może zostać dokończona przez dotychczasowego kierowcę.
 
-## `tracking.trip_step_execution`
+## `trip_step_execution` (moduł `tracking`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -117,7 +157,7 @@ Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już r
 | `completed_at` | `TIMESTAMPTZ` | NULL do zakończenia |
 | `(trip_execution_id, route_step_id)` | — | UNIQUE |
 
-## `tracking.vehicle_position`
+## `vehicle_position` (moduł `tracking`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
@@ -125,28 +165,45 @@ Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już r
 | `trip_execution_id` | `UUID` | NOT NULL, FK do `trip_execution(id)` ON DELETE CASCADE |
 | `position` | `GEOGRAPHY(POINT, 4326)` | NOT NULL |
 | `speed_kmh` | `NUMERIC` | NOT NULL, CHECK >= 0 |
+| `sharing_state` | `TEXT` | NOT NULL, CHECK: `ENABLED` lub `DISABLED`; stan udostępniania lokalizacji przekazany przez klienta w próbce |
 | `recorded_at` | `TIMESTAMPTZ` | NOT NULL; czas pomiaru urządzenia |
 | `received_at` | `TIMESTAMPTZ` | NOT NULL, domyślnie `CURRENT_TIMESTAMP` |
 
 Indeksy: GiST na `position`; B-tree na `(trip_execution_id, recorded_at DESC)`.
 
-## `eta.trip_step_eta`
+Stan udostępniania (`sharing_state`) jest zapisywany razem z każdą próbką i zwracany w obiekcie lokalizacji przez API; dyspozytor widzi stan z ostatniej próbki.
+
+## `trip_step_eta` (moduł `eta`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
 | `trip_execution_id` | `UUID` | NOT NULL, FK do `trip_execution(id)` ON DELETE CASCADE |
 | `route_step_id` | `UUID` | NOT NULL, FK do `route_step(id)` |
 | `estimated_arrival_at` | `TIMESTAMPTZ` | NULL, gdy ETA jest niedostępne lub krok zakończony |
-| `delay_minutes` | `INTEGER` | opóźnienie w minutach; nieujemne |
+| `delay_minutes` | `INTEGER` | `DELAYED`: dodatnia liczba; `ON_TIME`: `0`; `UNKNOWN` i `NOT_APPLICABLE`: `NULL` |
 | `delay_status` | `TEXT` | NOT NULL: `ON_TIME`, `DELAYED`, `UNKNOWN`, `NOT_APPLICABLE` |
 | `calculated_at` | `TIMESTAMPTZ` | NOT NULL |
 | `(trip_execution_id, route_step_id)` | — | PK lub UNIQUE; jeden aktualny wynik na krok przejazdu |
 
-To tabela aktualnych wyników, nie historia wszystkich przeliczeń. Historia ETA jest poza zakresem MVP.
+To tabela aktualnych wyników, nie historia wszystkich przeliczeń. `delay_minutes` ma ograniczenie zgodności z `delay_status`: wartość dodatnia dla `DELAYED`, zero dla `ON_TIME`, a `NULL` dla `UNKNOWN` i `NOT_APPLICABLE`. Historia ETA jest poza zakresem MVP.
 
 ## `event_publication` (Spring Modulith)
 
-Tabela infrastrukturalna Spring Modulith jest tworzona przez jawną migrację Flyway. Jej dokładne kolumny i typy muszą odpowiadać wersji Spring Modulith zdefiniowanej w katalogu zależności projektu. Migracja i test integracyjny powinny być aktualizowane razem z wersją biblioteki.
+Tabela infrastrukturalna Spring Modulith jest tworzona przez jawną migrację Flyway. Dla używanej linii Spring Modulith 2.1.x zawiera:
+
+| Kolumna | Typ | Ograniczenia / znaczenie |
+|---|---|---|
+| `id` | `UUID` | PK |
+| `completion_date` | `TIMESTAMPTZ` | NULL do czasu poprawnego zakończenia obsługi |
+| `event_type` | `TEXT` | NOT NULL; typ opublikowanego zdarzenia |
+| `listener_id` | `TEXT` | NOT NULL; identyfikator odbiorcy |
+| `publication_date` | `TIMESTAMPTZ` | NOT NULL; czas publikacji |
+| `serialized_event` | `TEXT` | NOT NULL; zserializowana treść zdarzenia |
+| `status` | `TEXT` | NULL; stan publikacji/ponowienia w Spring Modulith 2.x |
+| `completion_attempts` | `INTEGER` | NOT NULL, domyślnie `0`; liczba prób obsługi |
+| `last_resubmission_date` | `TIMESTAMPTZ` | NULL; czas ostatniego ponowienia |
+
+Tabela i indeksy są utrzymywane przez Flyway, a nie przez moduły domenowe. Przy aktualizacji Spring Modulith należy porównać migrację z DDL dla dokładnej wersji biblioteki i potwierdzić ją testem integracyjnym.
 
 ## Zasady granic modułów
 

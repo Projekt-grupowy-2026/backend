@@ -12,8 +12,13 @@ Ten dokument zawiera szczegóły implementacyjne algorytmu wybranego w [ADR 0003
 | `eta.delay-tolerance` | `5m` | Dopuszczalne opóźnienie względem planowanego czasu |
 | `eta.stop-arrival-radius` | `100m` | Maksymalna odległość od punktu postoju, przy której uznajemy, że pojazd do niego dotarł |
 | `eta.recalculation-interval` | `30s` | Częstotliwość cyklicznego przeliczania ETA, także przy braku nowych GPS |
+| `route-planning.default-average-speed-kmh` | `50` | Prędkość używana przez backend do wyznaczenia planowanego czasu odcinka na podstawie jego długości |
 
 Warunek konfiguracyjny: `tracking.location-upload-interval < eta.gps-freshness-threshold`. Wartości są domyślne dla MVP i mogą zostać zmienione bez zmiany kodu algorytmu.
+
+## Dane planu
+
+Przy tworzeniu planu klient przekazuje uporządkowaną listę punktów, opcjonalny `plannedStartAt` oraz dla każdego postoju `plannedDurationSeconds`. Klient nie przesyła geometrii, odległości ani czasu odcinka. Backend wyznacza geometrię (odcinek prosty) i odległość z współrzędnych, a `planned_duration_seconds` odcinka oblicza jako odległość podzieloną przez `route-planning.default-average-speed-kmh`. `planned_end_at` planu wynika z `planned_start_at`, czasów odcinków i postojów.
 
 ## Odległość
 
@@ -33,7 +38,7 @@ oraz jej czas nie wykracza poza dopuszczalną tolerancję przyszłego czasu. Dla
 plannedAverageSpeedKmh = plannedDistanceMeters / plannedDurationSeconds * 3.6
 ```
 
-Prędkość planowana musi być dodatnia. Jeżeli nie da się jej wyznaczyć, ETA jest niedostępne — nie podstawiamy arbitralnej wartości.
+Prędkość planowana musi być dodatnia. `plannedDistanceMeters` i `plannedDurationSeconds` pochodzą z wyliczonego przez backend odcinka (`route_segment`) i są zapisywane razem z planem. Jeżeli `plannedDurationSeconds` lub odległość nie pozwalają wyznaczyć dodatniej prędkości, ETA jest niedostępne — nie podstawiamy arbitralnej wartości.
 
 ## Postoje i ETA do kolejnych punktów
 
@@ -62,7 +67,13 @@ Czas wynikowy zaokrąglamy do pełnej sekundy dopiero na końcu. Status `DELAYED
 estimatedArrivalAt > plannedArrivalAt + delayTolerance
 ```
 
-`delayMinutes` to dodatnia liczba pełnych minut opóźnienia względem `plannedArrivalAt`. Dla stanów `ON_TIME`, `UNKNOWN` i `NOT_APPLICABLE` API zwraca `0` albo `null` zgodnie z kontraktem OpenAPI; implementacja musi zachować jedną konwencję.
+`delayMinutes` jest liczbą pełnych minut opóźnienia względem `plannedArrivalAt` i ma jednoznaczne mapowanie:
+- `DELAYED` — dodatnia liczba pełnych minut;
+- `ON_TIME` — `0`;
+- `UNKNOWN` — `null`;
+- `NOT_APPLICABLE` — `null`.
+
+Dla `UNKNOWN` i `NOT_APPLICABLE` pole `estimatedArrivalAt` ma wartość `null`. Dla `ON_TIME` i `DELAYED` pole `estimatedArrivalAt` zawiera wyliczony czas przyjazdu.
 
 ## Wyzwalacze przeliczenia
 

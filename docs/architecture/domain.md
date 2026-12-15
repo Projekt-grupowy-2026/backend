@@ -15,7 +15,7 @@ Realizacja przejazdu (`trip_execution`) oraz wykonanie kroku (`trip_step_executi
 
 `PLANNED → IN_PROGRESS → COMPLETED`
 
-Przejścia wstecz i ponowne otwieranie zakończonych elementów są niedozwolone. W danej chwili można rozpocząć wyłącznie kolejny krok w kolejności trasy. Zakończyć można wyłącznie krok o statusie `IN_PROGRESS`.
+Przejścia wstecz i ponowne otwieranie zakończonych elementów są niedozwolone. Kroki są wykonywane według `sequence_no`. Można rozpocząć wyłącznie pierwszy krok o statusie `PLANNED`, jeżeli jest pierwszym krokiem trasy albo poprzedni krok ma status `COMPLETED`. W danej chwili najwyżej jeden krok może mieć status `IN_PROGRESS`. Rozpocząć krok można wyłącznie wtedy, gdy przejazd ma status `IN_PROGRESS`. Zakończyć można wyłącznie krok o statusie `IN_PROGRESS`.
 
 Przejazdu nie można oznaczyć jako `COMPLETED`, jeżeli istnieje choć jeden krok trasy, którego status nie jest `COMPLETED`. W MVP nie ma mechanizmu pomijania kroków ani ręcznego zamykania niezrealizowanych punktów. Jeżeli taki przypadek będzie wymagany, należy zaprojektować go osobno (np. przez jawny status anulowania/pominięcia), zamiast niejawnie uznawać krok za wykonany.
 
