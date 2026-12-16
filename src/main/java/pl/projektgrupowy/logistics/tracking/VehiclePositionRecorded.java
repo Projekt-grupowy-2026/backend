@@ -11,8 +11,7 @@ public record VehiclePositionRecorded(
         Instant recordedAt,
         double latitude,
         double longitude,
-        double speedKmh
-) {
+        double speedKmh) {
 
     public VehiclePositionRecorded {
         Objects.requireNonNull(routeId, "routeId must not be null");
