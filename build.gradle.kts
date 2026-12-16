@@ -1,6 +1,7 @@
 plugins {
     java
     id("org.springframework.boot") version "4.1.3"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 group = "pl.projektgrupowy"
@@ -37,6 +38,20 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test")
     testImplementation("org.springframework.modulith:spring-modulith-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+spotless {
+    java {
+        target("src/**/*.java")
+        palantirJavaFormat("2.103.0")
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+    kotlinGradle {
+        target("*.gradle.kts")
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
 
 tasks.withType<Test>().configureEach {

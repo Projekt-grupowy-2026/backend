@@ -1,7 +1,6 @@
 @ApplicationModule(
         displayName = "Access",
-        allowedDependencies = {}
-)
+        allowedDependencies = {})
 package pl.projektgrupowy.logistics.access;
 
 import org.springframework.modulith.ApplicationModule;
