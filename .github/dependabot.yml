@@ -1,0 +1,79 @@
+version: 2
+
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    labels:
+      - dependencies
+    groups:
+      gradle-patch:
+        update-types:
+          - patch
+    # ADR 0001: crossing the accepted minor line of Boot (4.1.x) or Modulith (2.1.x) requires a new ADR.
+    ignore:
+      - dependency-name: "org.springframework.boot*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      - dependency-name: "org.springframework.modulith*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Warsaw
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /docker/postgres
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Warsaw
+    commit-message:
+      prefix: build
+      include: scope
+    labels:
+      - dependencies
+    # ADR 0001: PostgreSQL 18 is the accepted major line.
+    ignore:
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Warsaw
+    commit-message:
+      prefix: build
+      include: scope
+    labels:
+      - dependencies
+    # ADR 0001: Keycloak 26.8.x is the accepted line.
+    ignore:
+      - dependency-name: quay.io/keycloak/keycloak
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
