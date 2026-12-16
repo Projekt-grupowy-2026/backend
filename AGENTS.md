@@ -11,7 +11,7 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 - `src/main/resources/application.yaml` — Spring Boot and local Docker Compose configuration.
 - `src/test/` — automated tests; follow `docs/architecture/testing.md` before writing or changing any test.
 - `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3 (`docker/postgres/`), Keycloak 26.8.2 (`docker/keycloak/realms/logistics-realm.json`), and local token helper (`docker/keycloak/token.sh`).
-- `.github/workflows/ci.yml` — CI pipeline.
+- `.github/workflows/ci.yml` — CI pipeline; `.github/dependabot.yml` — weekly dependency updates (Gradle, Docker, GitHub Actions) that stay within the ADR 0001 version lines.
 - `.agents/skills/github-issue/SKILL.md` (symlinked at `.claude/skills/github-issue`) — workflow for creating GitHub issues and updating Project #2.
 
 Nested `AGENTS.md` files (currently `src/test/AGENTS.md`) hold scope-specific rules without restating this file. When working under a subtree that contains an `AGENTS.md`, read it before editing files there.
