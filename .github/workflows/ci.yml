@@ -33,5 +33,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Check formatting
+        run: ./gradlew spotlessCheck --no-daemon
+
       - name: Run checks
         run: ./gradlew check --no-daemon

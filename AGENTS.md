@@ -11,7 +11,7 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 - `src/main/resources/application.yaml` — Spring Boot and local Docker Compose configuration.
 - `src/test/` — automated tests; follow `docs/architecture/testing.md` before writing or changing any test.
 - `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3 (`docker/postgres/`), Keycloak 26.8.2 (`docker/keycloak/realms/logistics-realm.json`), and local token helper (`docker/keycloak/token.sh`).
-- `.github/workflows/ci.yml` — CI pipeline.
+- `.github/workflows/ci.yml` — CI pipeline; `.github/dependabot.yml` — weekly dependency updates (Gradle, Docker, GitHub Actions) that stay within the ADR 0001 version lines.
 - `.agents/skills/github-issue/SKILL.md` (symlinked at `.claude/skills/github-issue`) — workflow for creating GitHub issues and updating Project #2.
 
 Nested `AGENTS.md` files (currently `src/test/AGENTS.md`) hold scope-specific rules without restating this file. When working under a subtree that contains an `AGENTS.md`, read it before editing files there.
@@ -23,6 +23,8 @@ Requires JDK 25 (enforced by Gradle toolchain in `build.gradle.kts`).
 CI-verified commands:
 - `./gradlew check --no-daemon` — compiles main and test sources and runs the full test suite (including `ModularityTest`). Matches `.github/workflows/ci.yml`.
 - `./gradlew test --tests 'pl.projektgrupowy.logistics.ModularityTest' --no-daemon` — runs a single test class or method.
+- `./gradlew spotlessCheck --no-daemon` — verifies formatting (`palantir-java-format` for `src/**/*.java`); also part of `check`.
+- `./gradlew spotlessApply --no-daemon` — reformats sources in place. Run it before every commit.
 
 Local Docker Compose commands (verified against local Docker):
 - `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.2 on `127.0.0.1:8280` (realm `logistics`).
@@ -49,7 +51,7 @@ Only the module skeleton exists so far; the rules below combine enforced code bo
 
 - State assumptions before coding. If requirements allow multiple interpretations, list them and ask rather than guessing silently.
 - Write the minimum code that solves the task: no speculative abstractions, unrequested configurability, or unrelated refactoring.
-- Keep every changed line traceable to the task. Match surrounding style (`.editorconfig`) and remove imports or code your change made unused.
+- Keep every changed line traceable to the task. Formatting is enforced by Spotless (`palantir-java-format`) and `.editorconfig` and remove imports or code your change made unused.
 - Before coding, define verification criteria. Every bug fix starts with a reproducing test; new behavior gets tests per `docs/architecture/testing.md`.
 - Definition of Done: `./gradlew check --no-daemon` passes, `ModularityTest` is green, no secrets or machine-local paths are introduced, and changes stay within the task scope.
 
