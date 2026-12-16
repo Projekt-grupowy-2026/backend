@@ -1,10 +1,8 @@
 package pl.projektgrupowy.logistics.access.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static pl.projektgrupowy.logistics.access.internal.KeycloakTestJwts.keycloakJwt;
 
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -16,7 +14,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pl.projektgrupowy.logistics.access.AuthenticatedParticipant;
@@ -40,6 +37,24 @@ class SecurityConfigurationTest {
     void shouldReturnUnauthorized_whenRequestHasNoToken() {
         // when
         var result = mvc.get().uri("/probe/authenticated");
+
+        // then
+        assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void shouldAllowAnonymousAccess_whenCallingPublicHealthEndpoint() {
+        // when
+        var result = mvc.get().uri("/actuator/health");
+
+        // then
+        assertThat(result).hasStatusOk();
+    }
+
+    @Test
+    void shouldReturnUnauthorized_whenCallingUnlistedEndpointWithoutToken() {
+        // when
+        var result = mvc.get().uri("/actuator/health-not-listed");
 
         // then
         assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
@@ -74,11 +89,6 @@ class SecurityConfigurationTest {
                 """);
     }
 
-    private static RequestPostProcessor keycloakJwt(String subject, String realmRole) {
-        return jwt().jwt(token -> token.subject(subject).claim("realm_access", Map.of("roles", List.of(realmRole))))
-                .authorities(new KeycloakRealmRoleConverter());
-    }
-
     @RestController
     static class ProbeController {
 
@@ -91,6 +101,11 @@ class SecurityConfigurationTest {
         @GetMapping("/probe/authenticated")
         AuthenticatedParticipant authenticated() {
             return currentParticipant.get();
+        }
+
+        @GetMapping({"/actuator/health", "/actuator/health-not-listed"})
+        String health() {
+            return "UP";
         }
 
         @GetMapping("/probe/dispatcher")

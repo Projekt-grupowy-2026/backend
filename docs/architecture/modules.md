@@ -30,7 +30,7 @@ graph LR
 
 - **Allowed dependencies:** none (`{}`).
 - **Current public API:** `ParticipantId`, `ParticipantRole`, `AuthenticatedParticipant` (Keycloak `sub` + application roles), `CurrentParticipant` (resolves the participant of the current request).
-- **Implemented (#8):** OAuth2 Resource Server JWT validation against Keycloak (`logistics` realm: issuer, audience `logistics-backend`, signature), mapping the realm roles `dispatcher`, `driver`, `client` to `ROLE_DISPATCHER`, `ROLE_DRIVER`, `ROLE_CLIENT` (other Keycloak roles are ignored), default-deny (`anyRequest().authenticated()`), stateless sessions, method security (`@PreAuthorize`).
+- **Implemented (#8):** OAuth2 Resource Server JWT validation against Keycloak (`logistics` realm: issuer, audience `logistics-backend`, signature), mapping the realm roles `dispatcher`, `driver`, `client` to `ROLE_DISPATCHER`, `ROLE_DRIVER`, `ROLE_CLIENT` (other Keycloak roles are ignored), default-deny (`anyRequest().authenticated()`; only `GET /actuator/health`, `/actuator/health/liveness` and `/actuator/health/readiness` are public), the smoke endpoint `GET /api/v1/me` (#9), stateless sessions, method security (`@PreAuthorize`).
 - **Planned responsibilities:** mapping Keycloak `sub` to rows of the `participant` table (after Flyway migrations land) and read-scope resolution so clients only see their own deliveries.
 
 ### `planning`
