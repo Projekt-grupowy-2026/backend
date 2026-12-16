@@ -4,11 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import pl.projektgrupowy.logistics.planning.RouteId;
 
-public record RouteEta(
-        RouteId routeId,
-        Instant estimatedArrival,
-        boolean delayed
-) {
+public record RouteEta(RouteId routeId, Instant estimatedArrival, boolean delayed) {
 
     public RouteEta {
         Objects.requireNonNull(routeId, "routeId must not be null");

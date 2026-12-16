@@ -8,6 +8,5 @@ import pl.projektgrupowy.logistics.tracking.VehiclePositionRecorded;
 class TrackingEventListener {
 
     @ApplicationModuleListener
-    void on(VehiclePositionRecorded event) {
-    }
+    void on(VehiclePositionRecorded event) {}
 }
