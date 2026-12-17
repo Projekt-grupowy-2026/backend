@@ -47,7 +47,7 @@ Only the module skeleton exists so far; the rules below combine enforced code bo
 - **Authentication and authorization:** Backend acts as an OAuth2 Resource Server (`access.internal.SecurityConfiguration`) validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks.
 - **Domain time:** Inject `java.time.Clock` for domain time calculations (ETA, delays, trip timestamps); avoid zero-argument `Instant.now()` / `LocalDateTime.now()`.
 - **Tests:** Follow `docs/architecture/testing.md` (single source of truth for test layers, conventions, determinism, and review checklist).
-- **ADRs:** Patch upgrades within accepted minor lines (`4.1.x`, `2.1.x`, `26.8.x`) do not require a new ADR; crossing a minor or major line, or introducing a new architectural decision, requires a new ADR under `docs/adr/` (`docs/adr/0000-template.md`). Never edit an accepted ADR to change a decision.
+- **ADRs:** Patch upgrades within accepted minor lines (`4.2.x`, `2.2.x`, `26.8.x`) do not require a new ADR; crossing a minor or major line, or introducing a new architectural decision, requires a new ADR under `docs/adr/` (`docs/adr/0000-template.md`). Never edit an accepted ADR to change a decision.
 
 ## Working on a task
 

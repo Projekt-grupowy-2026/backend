@@ -17,7 +17,7 @@ updates:
       gradle-patch:
         update-types:
           - patch
-    # ADR 0001: crossing the accepted minor line of Boot (4.1.x) or Modulith (2.1.x) requires a new ADR.
+    # ADR 0001, ADR 0005: crossing the accepted minor line of Boot (4.2.x) or Modulith (2.2.x) requires a new ADR.
     ignore:
       - dependency-name: "org.springframework.boot*"
         update-types:
