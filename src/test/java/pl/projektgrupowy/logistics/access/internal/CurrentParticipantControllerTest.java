@@ -5,22 +5,15 @@ import static pl.projektgrupowy.logistics.access.internal.KeycloakTestJwts.keycl
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import pl.projektgrupowy.logistics.testsupport.WebSliceTest;
 
-@WebMvcTest(CurrentParticipantController.class)
-@Import({SecurityConfiguration.class, SecurityContextCurrentParticipant.class})
+@WebSliceTest(CurrentParticipantController.class)
 class CurrentParticipantControllerTest {
 
     @Autowired
     private MockMvcTester mvc;
-
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
 
     @Test
     void shouldReturnUnauthorized_whenRequestHasNoToken() {

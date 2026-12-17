@@ -12,14 +12,14 @@ Tests sit in the same package as the class under test. Shared test helpers belon
 |---|---|---|---|
 | Spring Modulith boundaries and allowed dependencies | `ModularityTest` (`ApplicationModules.verify()`) | `ModularityTest` | exists |
 | Domain logic, ETA calculations, delay rules, status transitions, service-level access decisions | plain unit test (no Spring) | `<Class>Test` | ready |
-| Routing, status codes, `@Valid` binding, Problem Details, `401`/`403`, role policies | web slice (`@WebMvcTest` / `@WebSliceTest`) | `<Controller>Test` | add meta-annotation with first controller test |
-| Custom JPQL / native PostGIS SQL (`ST_Distance`), locks, DB constraints | repository integration test (PostGIS Testcontainers) | `<Repository>IntegrationTest` | add with first PostGIS query test |
-| `client` read-scope isolation, `driver` trip ownership, HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Flow>FlowIntegrationTest` | add with first E2E test |
+| Routing, status codes, `@Valid` binding, Problem Details, `401`/`403`, role policies | web slice (`@WebMvcTest` / `@WebSliceTest`) | `<Controller>Test` | ready |
+| Custom JPQL / native PostGIS SQL (`ST_Distance`), locks, DB constraints | repository integration test (PostGIS Testcontainers) | `<Repository>IntegrationTest` | ready |
+| `client` read-scope isolation, `driver` trip ownership, HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Flow>FlowIntegrationTest` | ready |
 | Cross-module event publication (`tracking` → `eta`) | Spring Modulith `@ApplicationModuleTest` + `Scenario` | `<Module>ModuleIntegrationTest` | add with first event listener test |
 
 Never use H2 to test PostGIS queries (`docs/adr/0001-stack-technologiczny.md`): H2 does not implement PostGIS spatial types or functions. A test touching PostgreSQL/PostGIS uses Testcontainers and ends in `IntegrationTest`; never configure an ad-hoc datasource or bare `@SpringBootTest` without a shared container setup.
 
-When the first database integration test is added (#31), split Gradle tests into fast Docker-free unit/slice tests (`./gradlew test`) and `@Tag("integration")` tests (`./gradlew integrationTest`, running with `-Duser.timezone=UTC`, wired into `./gradlew check`).
+Gradle splits tests into fast Docker-free unit/slice tests (`./gradlew test`, excluding `@Tag("integration")`) and PostGIS Testcontainers integration tests (`./gradlew integrationTest`, including `@Tag("integration")` and running with `-Duser.timezone=UTC`, wired into `./gradlew check`).
 
 ## 2. Unit tests
 
@@ -69,11 +69,11 @@ No numeric coverage threshold is enforced because it rewards low-value tests; qu
 
 | Element | Status | Purpose |
 |---|---|---|
-| `PostgisTestcontainersConfig` | not yet | Shared PostGIS container as a `@ServiceConnection` bean per Spring context |
-| `@WebSliceTest` | not yet | `@WebMvcTest` + production security configuration |
-| `@RepositoryIntegrationTest` | not yet | `@DataJpaTest` + PostGIS container + `@Tag("integration")` + `@Transactional(propagation = NOT_SUPPORTED)` |
-| `@ApplicationIntegrationTest` | not yet | `@SpringBootTest(RANDOM_PORT)` + PostGIS container + `@Tag("integration")` |
-| `DatabaseCleaner` | not yet | Truncates application tables before each integration test |
+| `PostgisTestcontainersConfig` | ready | Shared PostGIS (`postgis/postgis:18-3.7`) container as a `@ServiceConnection` bean per Spring context |
+| `@WebSliceTest` | ready | `@WebMvcTest` + production security configuration (`SecurityConfiguration`, `SecurityContextCurrentParticipant`, fallback `JwtDecoder`) |
+| `@RepositoryIntegrationTest` | ready | `@DataJpaTest` + PostGIS container + `@Tag("integration")` + `@Transactional(propagation = NOT_SUPPORTED)` + `@AutoConfigureTestDatabase(replace = NONE)` + automatic `DatabaseCleaner` |
+| `@ApplicationIntegrationTest` | ready | `@SpringBootTest(RANDOM_PORT)` + PostGIS container + `@Tag("integration")` + automatic `DatabaseCleaner` |
+| `DatabaseCleaner` | ready | Truncates application tables in `public` before each integration test (skips empty schema, `spatial_ref_sys`, `flyway_schema_history`, and Spring Modulith `event_publication*` tables) |
 | `<Entity>TestData` factories | not yet | Valid defaults for domain entities/records; override only fields relevant to the test |
 
 ## 9. Review checklist

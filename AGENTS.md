@@ -21,7 +21,9 @@ Nested `AGENTS.md` files (currently `src/test/AGENTS.md`) hold scope-specific ru
 Requires JDK 25 (enforced by Gradle toolchain in `build.gradle.kts`).
 
 CI-verified commands:
-- `./gradlew check --no-daemon` — compiles main and test sources and runs the full test suite (including `ModularityTest`). Matches `.github/workflows/ci.yml`.
+- `./gradlew check --no-daemon` — compiles main and test sources, verifies Spotless formatting, and runs both `test` and `integrationTest` (requires Docker for PostGIS Testcontainers). Matches `.github/workflows/ci.yml`.
+- `./gradlew test --no-daemon` — runs fast, Docker-free unit, web-slice, and `ModularityTest` tests (excludes `@Tag("integration")`).
+- `./gradlew integrationTest --no-daemon` — runs `@Tag("integration")` PostGIS Testcontainers tests with `-Duser.timezone=UTC` (requires Docker).
 - `./gradlew test --tests 'pl.projektgrupowy.logistics.ModularityTest' --no-daemon` — runs a single test class or method.
 - `./gradlew spotlessCheck --no-daemon` — verifies formatting (`palantir-java-format` for `src/**/*.java`); also part of `check`.
 - `./gradlew spotlessApply --no-daemon` — reformats sources in place. Run it before every commit.
