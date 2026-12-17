@@ -2,11 +2,13 @@ package pl.projektgrupowy.logistics.access.internal;
 
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
 
 @Service
 class JpaParticipantResolver implements ParticipantResolver {
@@ -21,7 +23,7 @@ class JpaParticipantResolver implements ParticipantResolver {
 
     @Override
     @Transactional
-    public ParticipantId resolveOrCreate(String keycloakSubject, String displayName) {
+    public ParticipantId resolveOrCreate(String keycloakSubject, String displayName, ParticipantRole role) {
         Objects.requireNonNull(keycloakSubject, "keycloakSubject must not be null");
         if (keycloakSubject.isBlank()) {
             throw new IllegalArgumentException("keycloakSubject must not be blank");
@@ -29,14 +31,16 @@ class JpaParticipantResolver implements ParticipantResolver {
         String effectiveDisplayName =
                 (displayName == null || displayName.isBlank()) ? keycloakSubject : displayName.trim();
 
-        return participantRepository
-                .findByKeycloakSubject(keycloakSubject)
-                .map(entity -> new ParticipantId(entity.getId()))
-                .orElseGet(() -> insertAndFind(keycloakSubject, effectiveDisplayName));
+        Optional<ParticipantEntity> existing = participantRepository.findByKeycloakSubject(keycloakSubject);
+        if (existing.isPresent() && (role == null || existing.get().getRole() == role)) {
+            return new ParticipantId(existing.get().getId());
+        }
+        return upsertAndFind(keycloakSubject, effectiveDisplayName, role);
     }
 
-    private ParticipantId insertAndFind(String keycloakSubject, String displayName) {
-        participantRepository.insertIfAbsent(UUID.randomUUID(), keycloakSubject, displayName, clock.instant());
+    private ParticipantId upsertAndFind(String keycloakSubject, String displayName, ParticipantRole role) {
+        participantRepository.insertIfAbsent(
+                UUID.randomUUID(), keycloakSubject, displayName, role != null ? role.name() : null, clock.instant());
         return participantRepository
                 .findByKeycloakSubject(keycloakSubject)
                 .map(entity -> new ParticipantId(entity.getId()))

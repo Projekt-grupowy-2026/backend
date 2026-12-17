@@ -11,6 +11,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.testsupport.ApplicationIntegrationTest;
 
 @ApplicationIntegrationTest
@@ -31,27 +32,39 @@ class JpaParticipantResolverIntegrationTest {
     @Test
     void shouldResolveSameParticipantIdIdempotently_whenCalledRepeatedlyForSameSubject() {
         // when
-        ParticipantId first = participantResolver.resolveOrCreate("dispatcher-sub-1", "Dispatcher One");
-        ParticipantId second = participantResolver.resolveOrCreate("dispatcher-sub-1", "Dispatcher One");
+        ParticipantId first =
+                participantResolver.resolveOrCreate("dispatcher-sub-1", "Dispatcher One", ParticipantRole.DISPATCHER);
+        ParticipantId second =
+                participantResolver.resolveOrCreate("dispatcher-sub-1", "Dispatcher One", ParticipantRole.DISPATCHER);
 
         // then
         assertThat(second).isEqualTo(first);
         assertThat(participantRepository.count()).isEqualTo(1);
+        assertThat(participantRepository.findByKeycloakSubject("dispatcher-sub-1"))
+                .get()
+                .extracting(ParticipantEntity::getRole)
+                .isEqualTo(ParticipantRole.DISPATCHER);
     }
 
     @Test
-    void shouldNotAbortPostgresTransaction_whenInsertIfAbsentHitsUniqueConflict() {
+    void shouldNotAbortPostgresTransactionAndSyncRole_whenInsertIfAbsentHitsUniqueConflict() {
         // given
-        ParticipantId existing = participantResolver.resolveOrCreate("dispatcher-sub-2", "Dispatcher Two");
+        ParticipantId existing = participantResolver.resolveOrCreate("dispatcher-sub-2", "Dispatcher Two", null);
 
         // when
         ParticipantId resolvedInsideSameTx = transactionTemplate.execute(status -> {
-            int inserted = participantRepository.insertIfAbsent(
-                    UUID.randomUUID(), "dispatcher-sub-2", "Duplicate", Instant.parse("2026-12-10T08:00:00Z"));
-            assertThat(inserted).isZero();
+            participantRepository.insertIfAbsent(
+                    UUID.randomUUID(),
+                    "dispatcher-sub-2",
+                    "Duplicate",
+                    ParticipantRole.DRIVER.name(),
+                    Instant.parse("2026-12-10T08:00:00Z"));
             return participantRepository
                     .findByKeycloakSubject("dispatcher-sub-2")
-                    .map(entity -> new ParticipantId(entity.getId()))
+                    .map(entity -> {
+                        assertThat(entity.getRole()).isEqualTo(ParticipantRole.DRIVER);
+                        return new ParticipantId(entity.getId());
+                    })
                     .orElseThrow();
         });
 

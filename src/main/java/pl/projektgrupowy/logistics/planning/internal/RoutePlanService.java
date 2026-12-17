@@ -1,10 +1,8 @@
 package pl.projektgrupowy.logistics.planning.internal;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.planning.internal.RoutePlanValidator.PlannedSegment;
 import pl.projektgrupowy.logistics.planning.internal.RoutePlanValidator.PlannedStop;
 import pl.projektgrupowy.logistics.planning.internal.RoutePlanValidator.ValidatedRoutePlan;
@@ -59,7 +58,8 @@ class RoutePlanService {
         ValidatedRoutePlan validated = RoutePlanValidator.validateAndBuild(request);
 
         var caller = currentParticipant.get();
-        ParticipantId participantId = participantResolver.resolveOrCreate(caller.subject(), caller.subject());
+        ParticipantId participantId =
+                participantResolver.resolveOrCreate(caller.subject(), caller.subject(), ParticipantRole.DISPATCHER);
 
         Instant now = clock.instant();
         UUID routePlanId = UUID.randomUUID();
@@ -80,7 +80,7 @@ class RoutePlanService {
         routePlanRepository.save(entity);
 
         List<RouteStopEntity> persistedStops = persistSteps(routePlanId, validated);
-        return toResponse(entity, persistedStops);
+        return RoutePlanResponseMapper.toResponse(entity, persistedStops);
     }
 
     @Transactional(readOnly = true)
@@ -94,33 +94,12 @@ class RoutePlanService {
         }
 
         List<UUID> planIds = plans.stream().map(RoutePlanEntity::getId).toList();
-        List<RouteStepEntity> allSteps =
-                routeStepRepository.findByRoutePlanIdInOrderByRoutePlanIdAscSequenceNoAsc(planIds);
-
-        List<UUID> stopStepIds = allSteps.stream()
-                .filter(step -> step.getStepType() == RouteStepType.STOP)
-                .map(RouteStepEntity::getId)
-                .toList();
-
-        Map<UUID, RouteStopEntity> stopsByStepId = stopStepIds.isEmpty()
-                ? Map.of()
-                : routeStopRepository.findByStepIdIn(stopStepIds).stream()
-                        .collect(Collectors.toMap(RouteStopEntity::getStepId, Function.identity()));
-
-        Map<UUID, List<RouteStopEntity>> orderedStopsByPlanId = new LinkedHashMap<>();
-        for (RouteStepEntity step : allSteps) {
-            if (step.getStepType() == RouteStepType.STOP) {
-                RouteStopEntity stop = stopsByStepId.get(step.getId());
-                if (stop != null) {
-                    orderedStopsByPlanId
-                            .computeIfAbsent(step.getRoutePlanId(), ignored -> new ArrayList<>())
-                            .add(stop);
-                }
-            }
-        }
+        Map<UUID, List<RouteStopEntity>> orderedStopsByPlanId =
+                RoutePlanResponseMapper.loadOrderedStopsByPlanId(planIds, routeStepRepository, routeStopRepository);
 
         List<RoutePlanResponse> items = plans.stream()
-                .map(plan -> toResponse(plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of())))
+                .map(plan -> RoutePlanResponseMapper.toResponse(
+                        plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of())))
                 .toList();
 
         return new RoutePlanPageResponse(items, page, size, planPage.getTotalElements());
@@ -130,7 +109,7 @@ class RoutePlanService {
     RoutePlanResponse getById(UUID routeId) {
         RoutePlanEntity entity =
                 routePlanRepository.findById(routeId).orElseThrow(() -> new RoutePlanNotFoundException(routeId));
-        return toResponse(entity, loadOrderedStops(routeId));
+        return RoutePlanResponseMapper.toResponse(entity, loadOrderedStops(routeId));
     }
 
     @Transactional
@@ -160,7 +139,7 @@ class RoutePlanService {
         routePlanRepository.save(entity);
 
         List<RouteStopEntity> persistedStops = persistSteps(routeId, validated);
-        return toResponse(entity, persistedStops);
+        return RoutePlanResponseMapper.toResponse(entity, persistedStops);
     }
 
     @Transactional
@@ -234,55 +213,5 @@ class RoutePlanService {
             }
         }
         return ordered;
-    }
-
-    private static RoutePlanResponse toResponse(RoutePlanEntity entity, List<RouteStopEntity> orderedStops) {
-        List<RoutePointResponse> points = new ArrayList<>(orderedStops.size() + 2);
-        int sequence = 1;
-
-        points.add(new RoutePointResponse(
-                deterministicEndpointId(entity.getId(), "START"),
-                sequence++,
-                RoutePointType.START,
-                entity.getStartPointName(),
-                RouteGeometry.toDto(entity.getStartPoint()),
-                null,
-                null));
-
-        for (RouteStopEntity stop : orderedStops) {
-            points.add(new RoutePointResponse(
-                    stop.getStepId(),
-                    sequence++,
-                    RoutePointType.STOP,
-                    stop.getName(),
-                    RouteGeometry.toDto(stop.getLocation()),
-                    stop.getStopType(),
-                    stop.getPlannedDurationSeconds()));
-        }
-
-        points.add(new RoutePointResponse(
-                deterministicEndpointId(entity.getId(), "END"),
-                sequence,
-                RoutePointType.END,
-                entity.getEndPointName(),
-                RouteGeometry.toDto(entity.getEndPoint()),
-                null,
-                null));
-
-        return new RoutePlanResponse(
-                entity.getId(),
-                entity.getName(),
-                entity.getStatus(),
-                entity.getPlannedStartAt(),
-                entity.getStartPointName(),
-                entity.getEndPointName(),
-                entity.getPlannedEndAt(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt(),
-                List.copyOf(points));
-    }
-
-    private static UUID deterministicEndpointId(UUID routePlanId, String role) {
-        return UUID.nameUUIDFromBytes((routePlanId + ":" + role).getBytes(StandardCharsets.UTF_8));
     }
 }

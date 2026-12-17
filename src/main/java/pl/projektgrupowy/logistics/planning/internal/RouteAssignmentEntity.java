@@ -28,4 +28,32 @@ class RouteAssignmentEntity {
     private Instant revokedAt;
 
     protected RouteAssignmentEntity() {}
+
+    RouteAssignmentEntity(UUID id, UUID routePlanId, UUID driverParticipantId, Instant assignedAt, Instant revokedAt) {
+        this.id = id;
+        this.routePlanId = routePlanId;
+        this.driverParticipantId = driverParticipantId;
+        this.assignedAt = assignedAt;
+        this.revokedAt = revokedAt;
+    }
+
+    UUID getId() {
+        return id;
+    }
+
+    UUID getRoutePlanId() {
+        return routePlanId;
+    }
+
+    UUID getDriverParticipantId() {
+        return driverParticipantId;
+    }
+
+    Instant getAssignedAt() {
+        return assignedAt;
+    }
+
+    Instant getRevokedAt() {
+        return revokedAt;
+    }
 }

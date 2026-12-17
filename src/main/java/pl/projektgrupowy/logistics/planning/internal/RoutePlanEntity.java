@@ -100,6 +100,11 @@ class RoutePlanEntity {
         this.updatedAt = updatedAt;
     }
 
+    void markAssigned(Instant updatedAt) {
+        this.status = RoutePlanStatus.ASSIGNED;
+        this.updatedAt = updatedAt;
+    }
+
     UUID getId() {
         return id;
     }
