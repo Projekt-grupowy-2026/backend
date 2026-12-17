@@ -2,8 +2,8 @@ package pl.projektgrupowy.logistics.access.internal;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,7 +18,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 class SecurityConfiguration {
 
-    // Every endpoint outside this list (and LOCAL_SWAGGER_ENDPOINTS in local profile) requires a valid Keycloak JWT.
+    // Every production endpoint outside this list requires a valid Keycloak JWT.
     private static final String[] PUBLIC_GET_ENDPOINTS = {
         "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"
     };
@@ -28,18 +28,24 @@ class SecurityConfiguration {
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment) throws Exception {
-        http.authorizeHttpRequests(authorize -> {
-                    authorize
-                            .requestMatchers(HttpMethod.GET, PUBLIC_GET_ENDPOINTS)
-                            .permitAll();
-                    if (environment.acceptsProfiles(Profiles.of("local"))) {
-                        authorize
-                                .requestMatchers(HttpMethod.GET, LOCAL_SWAGGER_ENDPOINTS)
-                                .permitAll();
-                    }
-                    authorize.anyRequest().authenticated();
-                })
+    @Profile("local")
+    @Order(1)
+    SecurityFilterChain swaggerSecurityFilterChain(HttpSecurity http) throws Exception {
+        http.securityMatchers(matchers -> matchers.requestMatchers(HttpMethod.GET, LOCAL_SWAGGER_ENDPOINTS))
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(AbstractHttpConfigurer::disable);
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http.authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(HttpMethod.GET, PUBLIC_GET_ENDPOINTS)
+                        .permitAll()
+                        .anyRequest()
+                        .authenticated())
                 .oauth2ResourceServer(
                         oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
