@@ -21,7 +21,9 @@ Nested `AGENTS.md` files (currently `src/test/AGENTS.md`) hold scope-specific ru
 Requires JDK 25 (enforced by Gradle toolchain in `build.gradle.kts`).
 
 CI-verified commands:
-- `./gradlew check --no-daemon` — compiles main and test sources and runs the full test suite (including `ModularityTest`). Matches `.github/workflows/ci.yml`.
+- `./gradlew check --no-daemon` — compiles main and test sources, verifies Spotless formatting, and runs both `test` and `integrationTest` (requires Docker for PostGIS Testcontainers). Matches `.github/workflows/ci.yml`.
+- `./gradlew test --no-daemon` — runs fast, Docker-free unit, web-slice, and `ModularityTest` tests (excludes `@Tag("integration")`).
+- `./gradlew integrationTest --no-daemon` — runs `@Tag("integration")` PostGIS Testcontainers tests with `-Duser.timezone=UTC` (requires Docker).
 - `./gradlew test --tests 'pl.projektgrupowy.logistics.ModularityTest' --no-daemon` — runs a single test class or method.
 - `./gradlew spotlessCheck --no-daemon` — verifies formatting (`palantir-java-format` for `src/**/*.java`); also part of `check`.
 - `./gradlew spotlessApply --no-daemon` — reformats sources in place. Run it before every commit.
@@ -31,7 +33,7 @@ Local Docker Compose commands (verified against local Docker):
 - `docker compose down -v` — stops the stack and removes volumes for a clean re-import of the database and Keycloak realm.
 - `./docker/keycloak/token.sh [username] [client_id]` — prints a local dev JWT from Keycloak (defaults: `dispatcher1`, `frontend-web`).
 
-Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`, but end-to-end app startup is not yet verified until OAuth2 JWT config (#8) and database migrations (#4) land.
+Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`. The JWT issuer defaults to the local realm (`http://localhost:8280/realms/logistics`); override it with `KEYCLOAK_ISSUER_URI`. End-to-end app startup is not yet verified until database migrations (#4) land.
 
 CI (`.github/workflows/ci.yml`) runs `./gradlew check --no-daemon` on pull requests targeting `main` and pushes to `main`. Run it before pushing.
 
@@ -42,7 +44,7 @@ Only the module skeleton exists so far; the rules below combine enforced code bo
 - **Modules and enforced DAG:** `access` ← `planning` ← `tracking` ← `eta` (`@ApplicationModule(allowedDependencies = ...)` in each module's `package-info.java`, verified by `ModularityTest`). Root package types are the public API; implementation stays under `<module>.internal`. Never import another module's `internal` package. See `docs/architecture/modules.md`.
 - **Inter-module communication:** `tracking` will publish application events after persisting position or trip events; `eta` will react via listeners backed by the Spring Modulith JPA event publication registry. Modules do not call each other's repositories directly.
 - **Database and spatial data:** WGS 84 `geography(Point, 4326)` for vehicle positions and stops, `geography(LineString, 4326)` for route segments, mapped via Hibernate Spatial (JTS) and measured with PostGIS (`ST_Distance`). Do not store coordinates as separate `latitude`/`longitude` columns or JSON. See `docs/architecture/database.md`.
-- **Authentication and authorization:** Backend will act as an OAuth2 Resource Server validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks.
+- **Authentication and authorization:** Backend acts as an OAuth2 Resource Server (`access.internal.SecurityConfiguration`) validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks.
 - **Domain time:** Inject `java.time.Clock` for domain time calculations (ETA, delays, trip timestamps); avoid zero-argument `Instant.now()` / `LocalDateTime.now()`.
 - **Tests:** Follow `docs/architecture/testing.md` (single source of truth for test layers, conventions, determinism, and review checklist).
 - **ADRs:** Patch upgrades within accepted minor lines (`4.1.x`, `2.1.x`, `26.8.x`) do not require a new ADR; crossing a minor or major line, or introducing a new architectural decision, requires a new ADR under `docs/adr/` (`docs/adr/0000-template.md`). Never edit an accepted ADR to change a decision.

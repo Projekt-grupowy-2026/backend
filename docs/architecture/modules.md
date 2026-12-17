@@ -29,14 +29,16 @@ graph LR
 ### `access`
 
 - **Allowed dependencies:** none (`{}`).
-- **Current public API:** `ParticipantId`, `ParticipantRole`.
-- **Planned responsibilities (#8):** OAuth2 Resource Server JWT validation against Keycloak (`logistics` realm), mapping Keycloak `sub` to application participants and roles (`dispatcher`, `driver`, `client`), and read-scope resolution so clients only see their own deliveries.
+- **Current public API:** `ParticipantId`, `ParticipantRole`, `AuthenticatedParticipant` (Keycloak `sub` + application roles), `CurrentParticipant` (resolves the participant of the current request), `ParticipantResolver` (resolves or provisions a persisted `participant` row for a Keycloak `sub`).
+- **Implemented (#8, #9, #10):** OAuth2 Resource Server JWT validation against Keycloak (`logistics` realm: issuer, audience `logistics-backend`, signature), mapping the realm roles `dispatcher`, `driver`, `client` to `ROLE_DISPATCHER`, `ROLE_DRIVER`, `ROLE_CLIENT` (other Keycloak roles are ignored), default-deny (`anyRequest().authenticated()`; only `GET /actuator/health`, `/actuator/health/liveness` and `/actuator/health/readiness` are public), the smoke endpoint `GET /api/v1/me` (#9), stateless sessions, method security (`@PreAuthorize`), and idempotent `participant` table provisioning via `ParticipantResolver`.
+- **Planned responsibilities:** read-scope resolution so clients only see their own deliveries.
 
 ### `planning`
 
 - **Allowed dependencies:** `access`.
 - **Current public API:** `RouteId`, `RouteAssignment`.
-- **Planned responsibilities (#10, #11):** CRUD for route plans, ordered segments (with `geography(LineString, 4326)` geometry) and stops (with `geography(Point, 4326)` location), driver assignments, and driver route list queries.
+- **Implemented (#10):** Dispatcher-only (`ROLE_DISPATCHER`) CRUD for route plans (`GET`/`POST /api/v1/routes`, `GET`/`PUT`/`DELETE /api/v1/routes/{routeId}`) backed by `route_plan`, `route_step`, `route_segment` (`geography(LineString, 4326)`), and `route_stop` (`geography(Point, 4326)`), with domain validation (`422` ProblemDetail), conflict protection for assigned plans (`409`), and pessimistic write locking on mutations.
+- **Planned responsibilities (#11):** Driver assignments (`route_assignment`) and driver route list queries.
 
 ### `tracking`
 
