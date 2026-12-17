@@ -55,7 +55,7 @@ class DriverControllerTest {
         // given
         UUID driverOneId = UUID.fromString("7ad5bb8c-55f8-44b2-8a3d-1d3e2e7e5d10");
         UUID driverTwoId = UUID.fromString("9cd5bb8c-55f8-44b2-8a3d-1d3e2e7e5d20");
-        when(participantDirectory.findAll())
+        when(participantDirectory.findAllDrivers())
                 .thenReturn(List.of(
                         new ParticipantSummary(new ParticipantId(driverOneId), "Jan Nowak"),
                         new ParticipantSummary(new ParticipantId(driverTwoId), "Piotr Zielinski")));

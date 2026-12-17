@@ -6,9 +6,9 @@ import java.util.Optional;
 /** Read-only directory of persisted participants for cross-module lookup and driver listing. */
 public interface ParticipantDirectory {
 
-    List<ParticipantSummary> findAll();
+    List<ParticipantSummary> findAllDrivers();
 
-    boolean existsById(ParticipantId participantId);
+    boolean existsDriverById(ParticipantId participantId);
 
     Optional<ParticipantId> findIdByKeycloakSubject(String keycloakSubject);
 }

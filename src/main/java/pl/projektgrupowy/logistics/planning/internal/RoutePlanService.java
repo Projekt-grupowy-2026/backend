@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.planning.internal.RoutePlanValidator.PlannedSegment;
 import pl.projektgrupowy.logistics.planning.internal.RoutePlanValidator.PlannedStop;
 import pl.projektgrupowy.logistics.planning.internal.RoutePlanValidator.ValidatedRoutePlan;
@@ -57,7 +58,8 @@ class RoutePlanService {
         ValidatedRoutePlan validated = RoutePlanValidator.validateAndBuild(request);
 
         var caller = currentParticipant.get();
-        ParticipantId participantId = participantResolver.resolveOrCreate(caller.subject(), caller.subject());
+        ParticipantId participantId =
+                participantResolver.resolveOrCreate(caller.subject(), caller.subject(), ParticipantRole.DISPATCHER);
 
         Instant now = clock.instant();
         UUID routePlanId = UUID.randomUUID();

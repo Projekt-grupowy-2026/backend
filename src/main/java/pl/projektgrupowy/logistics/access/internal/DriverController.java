@@ -20,7 +20,7 @@ class DriverController {
 
     @GetMapping
     List<DriverResponse> listDrivers() {
-        return participantDirectory.findAll().stream()
+        return participantDirectory.findAllDrivers().stream()
                 .map(participant -> new DriverResponse(participant.id().value(), participant.displayName()))
                 .toList();
     }

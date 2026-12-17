@@ -55,7 +55,7 @@ class RouteAssignmentService {
         }
 
         UUID driverParticipantId = request.driverParticipantId();
-        if (!participantDirectory.existsById(new ParticipantId(driverParticipantId))) {
+        if (!participantDirectory.existsDriverById(new ParticipantId(driverParticipantId))) {
             throw new DriverNotFoundException(driverParticipantId);
         }
 

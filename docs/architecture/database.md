@@ -58,9 +58,10 @@ Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0
 | `id` | `UUID` | PK |
 | `keycloak_subject` | `TEXT` | NOT NULL, UNIQUE; wartość `sub` z JWT |
 | `display_name` | `TEXT` | NOT NULL; nazwa wyświetlana uczestnika |
+| `role` | `TEXT` | `NULL` albo `DISPATCHER`, `DRIVER`, `CLIENT`; ostatnio widziana rola aplikacyjna z Keycloak na potrzeby lokalnych zapytań katalogowych (np. `GET /api/v1/drivers`) |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, domyślnie `CURRENT_TIMESTAMP` |
 
-Role pozostają w Keycloak i nie są kopiowane do lokalnej tabeli.
+Jedynym źródłem prawdy dla autoryzacji pozostaje token JWT z Keycloak; kolumna `role` przechowuje jedynie ostatnio widzianą rolę aplikacyjną uczestnika, aby zapytania katalogowe nie musiały odpytywać Keycloak.
 
 ## `route_plan` (moduł `planning`)
 

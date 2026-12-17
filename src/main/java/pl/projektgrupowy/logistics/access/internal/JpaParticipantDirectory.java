@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.access.ParticipantSummary;
 
 @Service
@@ -20,16 +21,16 @@ class JpaParticipantDirectory implements ParticipantDirectory {
     }
 
     @Override
-    public List<ParticipantSummary> findAll() {
-        return participantRepository.findAllByOrderByDisplayNameAscIdAsc().stream()
+    public List<ParticipantSummary> findAllDrivers() {
+        return participantRepository.findByRoleOrderByDisplayNameAscIdAsc(ParticipantRole.DRIVER).stream()
                 .map(entity -> new ParticipantSummary(new ParticipantId(entity.getId()), entity.getDisplayName()))
                 .toList();
     }
 
     @Override
-    public boolean existsById(ParticipantId participantId) {
+    public boolean existsDriverById(ParticipantId participantId) {
         Objects.requireNonNull(participantId, "participantId must not be null");
-        return participantRepository.existsById(participantId.value());
+        return participantRepository.existsByIdAndRole(participantId.value(), ParticipantRole.DRIVER);
     }
 
     @Override

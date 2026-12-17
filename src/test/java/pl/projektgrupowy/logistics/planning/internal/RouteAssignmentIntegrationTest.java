@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.testsupport.ApplicationIntegrationTest;
 
 @ApplicationIntegrationTest
@@ -34,25 +35,30 @@ class RouteAssignmentIntegrationTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void shouldListDriversAssignRouteAndReturnDriverScopedRoutes_whenDispatcherAssignsRouteToDriver() {
-        // given
-        ParticipantId driverA = participantResolver.resolveOrCreate("driver-sub-a", "Jan Nowak");
-        ParticipantId driverB = participantResolver.resolveOrCreate("driver-sub-b", "Piotr Zielinski");
+    void shouldListOnlyDriversAssignRouteAndReturnDriverScopedRoutes_whenDispatcherCreatesAndAssignsRoute() {
+        // given: drivers and a non-driver client exist, and a dispatcher creates a route (provisioning dispatcher row)
+        ParticipantId driverA =
+                participantResolver.resolveOrCreate("driver-sub-a", "Jan Nowak", ParticipantRole.DRIVER);
+        ParticipantId driverB =
+                participantResolver.resolveOrCreate("driver-sub-b", "Piotr Zielinski", ParticipantRole.DRIVER);
+        participantResolver.resolveOrCreate("client-sub-1", "Marek Wisniewski", ParticipantRole.CLIENT);
+        UUID routeId = createRoute("Gdansk-Warsaw delivery", "dispatcher-sub-1");
 
-        // when: dispatcher lists drivers
+        // when: dispatcher lists drivers AFTER creating a route
         var driversResult = mvc.get().uri("/api/v1/drivers").with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
 
-        // then
-        assertThat(driversResult).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+        // then: only DRIVER participants are returned (dispatcher and client are excluded)
+        assertThat(driversResult)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(2);
+        assertThat(driversResult).bodyJson().isLenientlyEqualTo("""
                 [
                   { "id": "%s", "displayName": "Jan Nowak" },
                   { "id": "%s", "displayName": "Piotr Zielinski" }
                 ]
-                """.formatted(
-                        driverA.value(), driverB.value()));
-
-        // given: dispatcher creates a route plan
-        UUID routeId = createRoute("Gdansk-Warsaw delivery", "dispatcher-sub-1");
+                """.formatted(driverA.value(), driverB.value()));
 
         // when: dispatcher assigns route to driver A
         var assignResult = mvc.post()
@@ -131,10 +137,39 @@ class RouteAssignmentIntegrationTest {
     }
 
     @Test
+    void shouldRejectAssigningDispatcherParticipantWithNotFound_whenTargetParticipantIsNotDriver() {
+        // given
+        ParticipantId dispatcher =
+                participantResolver.resolveOrCreate("dispatcher-sub-1", "Anna Kowalska", ParticipantRole.DISPATCHER);
+        UUID routeId = createRoute("Route for non-driver test", "dispatcher-sub-1");
+
+        // when
+        var result = mvc.post()
+                .uri("/api/v1/routes/{routeId}/assignments", routeId)
+                .with(keycloakJwt("dispatcher-sub-1", "dispatcher"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        { "driverParticipantId": "%s" }
+                        """.formatted(dispatcher.value()));
+
+        // then
+        assertThat(result)
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "status": 404,
+                          "code": "DRIVER_NOT_FOUND"
+                        }
+                        """);
+    }
+
+    @Test
     void shouldIsolateDriverRoutesAcrossDrivers_whenMultipleDriversHaveAssignments() {
         // given
-        ParticipantId driverA = participantResolver.resolveOrCreate("driver-sub-a", "Driver A");
-        ParticipantId driverB = participantResolver.resolveOrCreate("driver-sub-b", "Driver B");
+        ParticipantId driverA = participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
+        ParticipantId driverB = participantResolver.resolveOrCreate("driver-sub-b", "Driver B", ParticipantRole.DRIVER);
         UUID routeA = createRoute("Route for Driver A", "dispatcher-sub-1");
         UUID routeB = createRoute("Route for Driver B", "dispatcher-sub-1");
 
@@ -210,7 +245,7 @@ class RouteAssignmentIntegrationTest {
     @Test
     void shouldExcludeRevokedAssignments_whenDriverListsAssignedRoutes() {
         // given
-        ParticipantId driverA = participantResolver.resolveOrCreate("driver-sub-a", "Driver A");
+        ParticipantId driverA = participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
         UUID routeId = createRoute("Revoked route", "dispatcher-sub-1");
         assignRoute(routeId, driverA.value());
 

@@ -71,7 +71,7 @@ class RouteAssignmentServiceTest {
         when(routePlanRepository.findByIdForUpdate(routeId)).thenReturn(Optional.of(draftPlan));
         when(routeAssignmentRepository.existsByRoutePlanIdAndRevokedAtIsNull(routeId))
                 .thenReturn(false);
-        when(participantDirectory.existsById(new ParticipantId(driverId))).thenReturn(true);
+        when(participantDirectory.existsDriverById(new ParticipantId(driverId))).thenReturn(true);
         when(routePlanRepository.save(any(RoutePlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(routeAssignmentRepository.save(any(RouteAssignmentEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -135,7 +135,7 @@ class RouteAssignmentServiceTest {
         when(routePlanRepository.findByIdForUpdate(routeId)).thenReturn(Optional.of(draftPlan));
         when(routeAssignmentRepository.existsByRoutePlanIdAndRevokedAtIsNull(routeId))
                 .thenReturn(false);
-        when(participantDirectory.existsById(new ParticipantId(unknownDriverId)))
+        when(participantDirectory.existsDriverById(new ParticipantId(unknownDriverId)))
                 .thenReturn(false);
 
         // when & then
