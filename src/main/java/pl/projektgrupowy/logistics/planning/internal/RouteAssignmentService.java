@@ -9,11 +9,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
+import pl.projektgrupowy.logistics.planning.AssignedTripLookup;
+import pl.projektgrupowy.logistics.planning.RouteAssigned;
+import pl.projektgrupowy.logistics.planning.RouteId;
 
 @Service
 class RouteAssignmentService {
@@ -24,6 +28,8 @@ class RouteAssignmentService {
     private final RouteAssignmentRepository routeAssignmentRepository;
     private final CurrentParticipant currentParticipant;
     private final ParticipantDirectory participantDirectory;
+    private final ApplicationEventPublisher eventPublisher;
+    private final Optional<AssignedTripLookup> assignedTripLookup;
     private final Clock clock;
 
     RouteAssignmentService(
@@ -33,6 +39,8 @@ class RouteAssignmentService {
             RouteAssignmentRepository routeAssignmentRepository,
             CurrentParticipant currentParticipant,
             ParticipantDirectory participantDirectory,
+            ApplicationEventPublisher eventPublisher,
+            Optional<AssignedTripLookup> assignedTripLookup,
             Clock clock) {
         this.routePlanRepository = routePlanRepository;
         this.routeStepRepository = routeStepRepository;
@@ -40,6 +48,8 @@ class RouteAssignmentService {
         this.routeAssignmentRepository = routeAssignmentRepository;
         this.currentParticipant = currentParticipant;
         this.participantDirectory = participantDirectory;
+        this.eventPublisher = eventPublisher;
+        this.assignedTripLookup = assignedTripLookup;
         this.clock = clock;
     }
 
@@ -67,8 +77,13 @@ class RouteAssignmentService {
                 new RouteAssignmentEntity(UUID.randomUUID(), routeId, driverParticipantId, now, null);
         routeAssignmentRepository.save(assignment);
 
-        // TODO(#12): populate tripId once tracking creates planned trip executions on assignment.
-        return new RouteAssignmentResponse(assignment.getId(), routeId, driverParticipantId, null, now);
+        eventPublisher.publishEvent(new RouteAssigned(
+                assignment.getId(), new RouteId(routeId), new ParticipantId(driverParticipantId), now));
+
+        UUID tripId = assignedTripLookup
+                .flatMap(lookup -> lookup.findTripIdByAssignmentId(assignment.getId()))
+                .orElse(null);
+        return new RouteAssignmentResponse(assignment.getId(), routeId, driverParticipantId, tripId, now);
     }
 
     @Transactional(readOnly = true)
@@ -90,10 +105,15 @@ class RouteAssignmentService {
                 .map(RouteAssignmentEntity::getRoutePlanId)
                 .distinct()
                 .toList();
+        List<UUID> assignmentIds =
+                assignments.stream().map(RouteAssignmentEntity::getId).toList();
         Map<UUID, RoutePlanEntity> plansById = routePlanRepository.findAllById(routePlanIds).stream()
                 .collect(Collectors.toMap(RoutePlanEntity::getId, Function.identity()));
         Map<UUID, List<RouteStopEntity>> orderedStopsByPlanId = RoutePlanResponseMapper.loadOrderedStopsByPlanId(
                 routePlanIds, routeStepRepository, routeStopRepository);
+        Map<UUID, UUID> tripIdsByAssignmentId = assignedTripLookup
+                .map(lookup -> lookup.findTripIdsByAssignmentIds(assignmentIds))
+                .orElse(Map.of());
 
         List<DriverAssignedRouteItem> items = new ArrayList<>(assignments.size());
         for (RouteAssignmentEntity assignment : assignments) {
@@ -101,8 +121,8 @@ class RouteAssignmentService {
             if (plan != null) {
                 RoutePlanResponse routeResponse = RoutePlanResponseMapper.toResponse(
                         plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of()));
-                // TODO(#12): populate tripId once tracking creates planned trip executions on assignment.
-                items.add(new DriverAssignedRouteItem(null, assignment.getId(), routeResponse));
+                UUID tripId = tripIdsByAssignmentId.get(assignment.getId());
+                items.add(new DriverAssignedRouteItem(tripId, assignment.getId(), routeResponse));
             }
         }
         return new DriverAssignedRoutesResponse(List.copyOf(items));

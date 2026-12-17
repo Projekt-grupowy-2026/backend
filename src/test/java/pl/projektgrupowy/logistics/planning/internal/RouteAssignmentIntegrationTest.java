@@ -70,15 +70,19 @@ class RouteAssignmentIntegrationTest {
                         """.formatted(driverA.value()))
                 .exchange();
 
-        // then: 201 Created and DB reflects ASSIGNED status and active assignment row
+        // then: 201 Created and DB reflects ASSIGNED status, active assignment row, and planned trip execution
+        UUID persistedTripId = jdbcClient
+                .sql("SELECT id FROM trip_execution")
+                .query(UUID.class)
+                .single();
         assertThat(assignResult).hasStatus(HttpStatus.CREATED).bodyJson().isLenientlyEqualTo("""
                 {
                   "routeId": "%s",
                   "driverParticipantId": "%s",
-                  "tripId": null
+                  "tripId": "%s"
                 }
                 """.formatted(
-                        routeId, driverA.value()));
+                        routeId, driverA.value(), persistedTripId));
 
         String persistedStatus = jdbcClient
                 .sql("SELECT status FROM route_plan WHERE id = :id")
@@ -111,12 +115,12 @@ class RouteAssignmentIntegrationTest {
         // when: driver A lists their assigned routes
         var driverARoutes = mvc.get().uri("/api/v1/driver/routes").with(keycloakJwt("driver-sub-a", "driver"));
 
-        // then: driver A receives the assigned route with ordered points and planned times
+        // then: driver A receives the assigned route with populated tripId, ordered points, and planned times
         assertThat(driverARoutes).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {
                   "items": [
                     {
-                      "tripId": null,
+                      "tripId": "%s",
                       "route": {
                         "id": "%s",
                         "name": "Gdansk-Warsaw delivery",
@@ -133,7 +137,7 @@ class RouteAssignmentIntegrationTest {
                     }
                   ]
                 }
-                """.formatted(routeId));
+                """.formatted(persistedTripId, routeId));
     }
 
     @Test
