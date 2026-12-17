@@ -14,7 +14,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import pl.projektgrupowy.logistics.planning.internal.InvalidRoutePlanException.FieldValidationError;
 
-@RestControllerAdvice(assignableTypes = RoutePlanController.class)
+@RestControllerAdvice(basePackageClasses = RoutePlanController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class PlanningExceptionHandler {
 
@@ -99,6 +99,14 @@ class PlanningExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Route Plan Conflict");
         problem.setProperty("code", "ROUTE_PLAN_CONFLICT");
+        return problem;
+    }
+
+    @ExceptionHandler(DriverNotFoundException.class)
+    ProblemDetail handleDriverNotFound(DriverNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Driver Not Found");
+        problem.setProperty("code", "DRIVER_NOT_FOUND");
         return problem;
     }
 }

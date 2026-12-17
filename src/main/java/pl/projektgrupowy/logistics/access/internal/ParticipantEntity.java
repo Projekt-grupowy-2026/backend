@@ -29,4 +29,8 @@ class ParticipantEntity {
     UUID getId() {
         return id;
     }
+
+    String getDisplayName() {
+        return displayName;
+    }
 }
