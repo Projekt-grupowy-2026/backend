@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/routes/{routeId}/assignments")
-@PreAuthorize("hasRole('DISPATCHER')")
+@PreAuthorize("denyAll()")
 class RouteAssignmentController {
 
     private final RouteAssignmentService routeAssignmentService;
@@ -23,6 +23,7 @@ class RouteAssignmentController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('DISPATCHER')")
     ResponseEntity<RouteAssignmentResponse> assignDriver(
             @PathVariable UUID routeId, @Valid @RequestBody AssignDriverRequest request) {
         RouteAssignmentResponse assigned = routeAssignmentService.assignDriver(routeId, request);
