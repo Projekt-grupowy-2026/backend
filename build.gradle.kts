@@ -1,6 +1,6 @@
 plugins {
     java
-    id("org.springframework.boot") version "4.1.3"
+    id("org.springframework.boot") version "4.2.1"
     id("com.diffplug.spotless") version "8.12.0"
 }
 
@@ -18,8 +18,8 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.1.3"))
-    implementation(platform("org.springframework.modulith:spring-modulith-bom:2.1.3"))
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.2.1"))
+    implementation(platform("org.springframework.modulith:spring-modulith-bom:2.2.0"))
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
@@ -33,7 +33,7 @@ dependencies {
     implementation("org.springframework.modulith:spring-modulith-starter-core")
     implementation("org.springframework.modulith:spring-modulith-starter-jpa")
 
-    developmentOnly(platform("org.springframework.boot:spring-boot-dependencies:4.1.3"))
+    developmentOnly(platform("org.springframework.boot:spring-boot-dependencies:4.2.1"))
     developmentOnly("org.springframework.boot:spring-boot-docker-compose")
 
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
