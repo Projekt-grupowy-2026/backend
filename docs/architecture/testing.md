@@ -73,7 +73,7 @@ No numeric coverage threshold is enforced because it rewards low-value tests; qu
 | `@WebSliceTest` | ready | `@WebMvcTest` + production security configuration (`SecurityConfiguration`, `SecurityContextCurrentParticipant`, fallback `JwtDecoder`) |
 | `@RepositoryIntegrationTest` | ready | `@DataJpaTest` + PostGIS container + `@Tag("integration")` + `@Transactional(propagation = NOT_SUPPORTED)` + `@AutoConfigureTestDatabase(replace = NONE)` + automatic `DatabaseCleaner` |
 | `@ApplicationIntegrationTest` | ready | `@SpringBootTest(RANDOM_PORT)` + PostGIS container + `@Tag("integration")` + automatic `DatabaseCleaner` |
-| `DatabaseCleaner` | ready | Truncates application tables in `public` before each integration test (skips empty schema, `spatial_ref_sys`, `flyway_schema_history`, and Spring Modulith `event_publication*` tables) |
+| `DatabaseCleaner` | ready | Truncates application and event tables in `public` before each integration test (skips empty schema, `spatial_ref_sys`, and `flyway_schema_history`) |
 | `<Entity>TestData` factories | not yet | Valid defaults for domain entities/records; override only fields relevant to the test |
 
 ## 9. Review checklist

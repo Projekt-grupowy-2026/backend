@@ -7,8 +7,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 public class DatabaseCleaner {
 
-    private static final Set<String> EXCLUDED_TABLES =
-            Set.of("flyway_schema_history", "spatial_ref_sys", "event_publication", "event_publication_archive");
+    private static final Set<String> EXCLUDED_TABLES = Set.of("flyway_schema_history", "spatial_ref_sys");
 
     private final JdbcClient jdbcClient;
 
