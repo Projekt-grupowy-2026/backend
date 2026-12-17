@@ -32,6 +32,7 @@ Local Docker Compose commands (verified against local Docker):
 - `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.2 on `127.0.0.1:8280` (realm `logistics`).
 - `docker compose down -v` — stops the stack and removes volumes for a clean re-import of the database and Keycloak realm.
 - `./docker/keycloak/token.sh [username] [client_id]` — prints a local dev JWT from Keycloak (defaults: `dispatcher1`, `frontend-web`).
+- `SPRING_PROFILES_ACTIVE=local ./gradlew bootRun` (or `./gradlew bootRun --args='--spring.profiles.active=local'`) — starts the backend with the `local` profile, which enables OpenAPI docs (`/v3/api-docs`) and Swagger UI (`/swagger-ui.html`, `/swagger-ui/index.html`). Both are disabled and denied by default in non-local profiles.
 
 Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`. The JWT issuer defaults to the local realm (`http://localhost:8280/realms/logistics`); override it with `KEYCLOAK_ISSUER_URI`. End-to-end app startup is not yet verified until database migrations (#4) land.
 
