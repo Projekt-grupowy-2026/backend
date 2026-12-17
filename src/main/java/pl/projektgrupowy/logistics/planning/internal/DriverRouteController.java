@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/driver/routes")
-@PreAuthorize("hasRole('DRIVER')")
+@PreAuthorize("denyAll()")
 class DriverRouteController {
 
     private final RouteAssignmentService routeAssignmentService;
@@ -17,6 +17,7 @@ class DriverRouteController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('DRIVER')")
     DriverAssignedRoutesResponse listMyAssignedRoutes() {
         return routeAssignmentService.listForCurrentDriver();
     }

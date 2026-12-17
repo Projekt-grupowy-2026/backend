@@ -11,10 +11,11 @@ Tests sit in the same package as the class under test. Shared test helpers belon
 | What | Layer | Class name | Status |
 |---|---|---|---|
 | Spring Modulith boundaries and allowed dependencies | `ModularityTest` (`ApplicationModules.verify()`) | `ModularityTest` | exists |
+| Default-deny `@RestController` security policy (`@PreAuthorize("denyAll()")` + per-handler `@PreAuthorize`) | plain architectural unit test (no Spring) | `ControllerSecurityPolicyTest` | exists |
 | Domain logic, ETA calculations, delay rules, status transitions, service-level access decisions | plain unit test (no Spring) | `<Class>Test` | ready |
 | Routing, status codes, `@Valid` binding, Problem Details, `401`/`403`, role policies | web slice (`@WebMvcTest` / `@WebSliceTest`) | `<Controller>Test` | ready |
 | Custom JPQL / native PostGIS SQL (`ST_Distance`), locks, DB constraints | repository integration test (PostGIS Testcontainers) | `<Repository>IntegrationTest` | ready |
-| `client` read-scope isolation, `driver` trip ownership, HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Flow>FlowIntegrationTest` | ready |
+| `client` read-scope isolation, `driver` trip/route ownership, HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Scope>IsolationIntegrationTest`, `<Flow>FlowIntegrationTest` | ready |
 | Cross-module event publication (`tracking` → `eta`) | Spring Modulith `@ApplicationModuleTest` + `Scenario` | `<Module>ModuleIntegrationTest` | add with first event listener test |
 
 Never use H2 to test PostGIS queries (`docs/adr/0001-stack-technologiczny.md`): H2 does not implement PostGIS spatial types or functions. A test touching PostgreSQL/PostGIS uses Testcontainers and ends in `IntegrationTest`; never configure an ad-hoc datasource or bare `@SpringBootTest` without a shared container setup.
@@ -27,8 +28,9 @@ Gradle splits tests into fast Docker-free unit/slice tests (`./gradlew test`, ex
 - Mock injected collaborators (repositories, other modules' public APIs, external clients); never mock entities, DTOs, records, or value objects.
 - Use `verify(...)` only for observable side effects that are the behavior itself (e.g. event published), never as the sole assertion.
 
-## 3. Web slice tests
+## 3. Web slice tests and controller security
 
+- Every production `@RestController` must declare `@PreAuthorize("denyAll()")` at the class level and an explicit `@PreAuthorize(...)` policy on every request-mapping handler method (`@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping`). `ControllerSecurityPolicyTest` enforces this convention and verifies `@EnableMethodSecurity` is enabled.
 - Load the real security configuration so `401`/`403` and role policies (`dispatcher`, `driver`, `client`) are tested through Spring Security, not bypassed.
 - Assert HTTP responses with `MockMvcTester` and authenticate with `jwt()` from `spring-security-test`.
 - Never produce a `403` by stubbing a service to throw `AccessDeniedException` — that checks nothing.
@@ -36,7 +38,7 @@ Gradle splits tests into fast Docker-free unit/slice tests (`./gradlew test`, ex
 
 ## 4. Integration tests
 
-- Cover `client` read-scope isolation (a client cannot read another client's delivery or trip status) and `driver` trip ownership (a driver can only submit GPS/events for their assigned trip) through the HTTP API.
+- Cover `client` read-scope isolation (a client cannot access dispatcher/driver endpoints or read another client's delivery or trip status) and `driver` trip/route ownership (a driver only sees their own assigned routes and can only submit GPS/events for their assigned trip) through the full HTTP API + PostGIS in dedicated `*IsolationIntegrationTest` suites (for example `PlanningAccessIsolationIntegrationTest`).
 - Do not test Spring Data derived query methods in isolation; write repository integration tests for custom JPQL, native PostGIS SQL, locks, and DB constraints.
 - Never wrap integration tests in `@Transactional` (it hides lazy-loading failures under `open-in-view=false`, defers DB constraints and `@Version` checks, and prevents after-commit Spring Modulith listeners from firing) and avoid `@DirtiesContext`.
 - Arrange data via repositories or `JdbcClient`, never `TestEntityManager`. Clean state before each integration test rather than after so an aborted test never leaks state.
@@ -83,4 +85,5 @@ No numeric coverage threshold is enforced because it rewards low-value tests; qu
 - Naming (`should<Result>_when<Condition>`), `// given`, `// when`, `// then`, AssertJ assertions.
 - Parameterized tests for data-only variants; formatted JSON text blocks.
 - No zero-argument `now()`, no `Thread.sleep`, no `@Transactional` on integration tests, no `@DirtiesContext`, no `@MockBean`.
-- New `client`- or `driver`-scoped endpoints verify cross-user isolation.
+- Every `@RestController` declares `@PreAuthorize("denyAll()")` at the class level and an explicit `@PreAuthorize(...)` on every handler method (`ControllerSecurityPolicyTest` passes).
+- New `client`- or `driver`-scoped endpoints verify cross-user isolation in a `*IsolationIntegrationTest`.

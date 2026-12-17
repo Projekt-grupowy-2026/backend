@@ -9,7 +9,7 @@ import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 
 @RestController
 @RequestMapping("/api/v1/drivers")
-@PreAuthorize("hasRole('DISPATCHER')")
+@PreAuthorize("denyAll()")
 class DriverController {
 
     private final ParticipantDirectory participantDirectory;
@@ -19,6 +19,7 @@ class DriverController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('DISPATCHER')")
     List<DriverResponse> listDrivers() {
         return participantDirectory.findAllDrivers().stream()
                 .map(participant -> new DriverResponse(participant.id().value(), participant.displayName()))
