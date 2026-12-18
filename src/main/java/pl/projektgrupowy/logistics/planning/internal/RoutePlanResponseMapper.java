@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import pl.projektgrupowy.logistics.planning.RoutePlanSummary;
+import pl.projektgrupowy.logistics.planning.RoutePointSummary;
 
 final class RoutePlanResponseMapper {
 
@@ -89,6 +91,32 @@ final class RoutePlanResponseMapper {
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
                 List.copyOf(points));
+    }
+
+    static RoutePlanSummary toSummary(RoutePlanEntity entity, List<RouteStopEntity> orderedStops) {
+        RoutePlanResponse response = toResponse(entity, orderedStops);
+        List<RoutePointSummary> points = response.points().stream()
+                .map(point -> new RoutePointSummary(
+                        point.id(),
+                        point.sequence(),
+                        point.pointType().name(),
+                        point.name(),
+                        point.location().latitude(),
+                        point.location().longitude(),
+                        point.stopType() == null ? null : point.stopType().name(),
+                        point.plannedDurationSeconds()))
+                .toList();
+        return new RoutePlanSummary(
+                response.id(),
+                response.name(),
+                response.status().name(),
+                response.plannedStartAt(),
+                response.startPointName(),
+                response.endPointName(),
+                response.plannedEndAt(),
+                response.createdAt(),
+                response.updatedAt(),
+                points);
     }
 
     private static UUID deterministicEndpointId(UUID routePlanId, String role) {

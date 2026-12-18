@@ -3,6 +3,8 @@ package pl.projektgrupowy.logistics.tracking.internal;
 import java.util.UUID;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.planning.RouteAssigned;
 
 @Component
@@ -15,6 +17,7 @@ class RouteAssignedListener {
     }
 
     @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
     void on(RouteAssigned event) {
         if (tripExecutionRepository.existsByRouteAssignmentIdAndStatusNot(
                 event.assignmentId(), TripExecutionStatus.COMPLETED)) {

@@ -1,0 +1,327 @@
+package pl.projektgrupowy.logistics.tracking.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import pl.projektgrupowy.logistics.access.AuthenticatedParticipant;
+import pl.projektgrupowy.logistics.access.CurrentParticipant;
+import pl.projektgrupowy.logistics.access.ParticipantDirectory;
+import pl.projektgrupowy.logistics.access.ParticipantId;
+import pl.projektgrupowy.logistics.access.ParticipantRole;
+import pl.projektgrupowy.logistics.planning.RouteAssignmentDirectory;
+import pl.projektgrupowy.logistics.planning.RouteAssignmentSummary;
+import pl.projektgrupowy.logistics.planning.RouteId;
+import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
+import pl.projektgrupowy.logistics.planning.RoutePlanSummary;
+import pl.projektgrupowy.logistics.planning.RoutePointSummary;
+
+@ExtendWith(MockitoExtension.class)
+class TripQueryServiceTest {
+
+    private static final Instant CREATED_AT = Instant.parse("2026-12-10T08:00:00Z");
+    private static final Instant STARTED_AT = Instant.parse("2026-12-10T08:30:00Z");
+    private static final Instant COMPLETED_AT = Instant.parse("2026-12-10T14:25:00Z");
+
+    @Mock
+    private TripExecutionRepository tripExecutionRepository;
+
+    @Mock
+    private RouteAssignmentDirectory routeAssignmentDirectory;
+
+    @Mock
+    private RoutePlanDirectory routePlanDirectory;
+
+    @Mock
+    private CurrentParticipant currentParticipant;
+
+    @Mock
+    private ParticipantDirectory participantDirectory;
+
+    private TripQueryService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new TripQueryService(
+                tripExecutionRepository,
+                routeAssignmentDirectory,
+                routePlanDirectory,
+                currentParticipant,
+                participantDirectory);
+    }
+
+    @Nested
+    class ListTrips {
+
+        @Test
+        void shouldReturnAllTripsWithBatchLoadedAssignments_whenStatusFilterIsOmitted() {
+            // given
+            UUID trip1Id = UUID.randomUUID();
+            UUID trip2Id = UUID.randomUUID();
+            UUID assignment1Id = UUID.randomUUID();
+            UUID assignment2Id = UUID.randomUUID();
+            UUID route1Id = UUID.randomUUID();
+            UUID route2Id = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+
+            TripExecutionEntity trip1 = new TripExecutionEntity(
+                    trip1Id, assignment1Id, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
+            TripExecutionEntity trip2 = new TripExecutionEntity(
+                    trip2Id, assignment2Id, TripExecutionStatus.PLANNED, null, null, CREATED_AT.minusSeconds(60));
+
+            when(tripExecutionRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(trip1, trip2));
+            when(routeAssignmentDirectory.findByIds(List.of(assignment1Id, assignment2Id)))
+                    .thenReturn(Map.of(
+                            assignment1Id,
+                            activeAssignment(assignment1Id, route1Id, driverId),
+                            assignment2Id,
+                            activeAssignment(assignment2Id, route2Id, driverId)));
+
+            // when
+            TripListResponse response = service.listTrips(null);
+
+            // then
+            assertThat(response.items()).hasSize(2);
+            assertThat(response.items().get(0))
+                    .isEqualTo(new TripMonitoringItemResponse(
+                            trip1Id,
+                            assignment1Id,
+                            route1Id,
+                            TripExecutionStatus.IN_PROGRESS,
+                            STARTED_AT,
+                            null,
+                            null,
+                            null));
+            assertThat(response.items().get(1))
+                    .isEqualTo(new TripMonitoringItemResponse(
+                            trip2Id, assignment2Id, route2Id, TripExecutionStatus.PLANNED, null, null, null, null));
+            verify(routeAssignmentDirectory).findByIds(List.of(assignment1Id, assignment2Id));
+        }
+
+        @Test
+        void shouldFilterTripsByStatus_whenStatusFilterIsProvided() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+
+            TripExecutionEntity completedTrip = new TripExecutionEntity(
+                    tripId, assignmentId, TripExecutionStatus.COMPLETED, STARTED_AT, COMPLETED_AT, CREATED_AT);
+            when(tripExecutionRepository.findByStatusOrderByCreatedAtDescIdDesc(TripExecutionStatus.COMPLETED))
+                    .thenReturn(List.of(completedTrip));
+            when(routeAssignmentDirectory.findByIds(List.of(assignmentId)))
+                    .thenReturn(Map.of(assignmentId, activeAssignment(assignmentId, routeId, driverId)));
+
+            // when
+            TripListResponse response = service.listTrips(TripExecutionStatus.COMPLETED);
+
+            // then
+            assertThat(response.items())
+                    .containsExactly(new TripMonitoringItemResponse(
+                            tripId,
+                            assignmentId,
+                            routeId,
+                            TripExecutionStatus.COMPLETED,
+                            STARTED_AT,
+                            COMPLETED_AT,
+                            null,
+                            null));
+        }
+
+        @Test
+        void shouldReturnEmptyListWithoutQueryingAssignments_whenNoTripsExist() {
+            // given
+            when(tripExecutionRepository.findByStatusOrderByCreatedAtDescIdDesc(TripExecutionStatus.IN_PROGRESS))
+                    .thenReturn(List.of());
+
+            // when
+            TripListResponse response = service.listTrips(TripExecutionStatus.IN_PROGRESS);
+
+            // then
+            assertThat(response.items()).isEmpty();
+            verifyNoInteractions(routeAssignmentDirectory);
+        }
+    }
+
+    @Nested
+    class GetTrip {
+
+        @Test
+        void shouldReturnTripDetailsForAnyTrip_whenCallerIsDispatcher() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+
+            TripExecutionEntity trip = new TripExecutionEntity(
+                    tripId, assignmentId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
+            when(tripExecutionRepository.findById(tripId)).thenReturn(Optional.of(trip));
+            when(routeAssignmentDirectory.findById(assignmentId))
+                    .thenReturn(Optional.of(activeAssignment(assignmentId, routeId, driverId)));
+            when(currentParticipant.get())
+                    .thenReturn(new AuthenticatedParticipant("dispatcher-1", Set.of(ParticipantRole.DISPATCHER)));
+            when(routePlanDirectory.findById(new RouteId(routeId))).thenReturn(Optional.of(sampleRoutePlan(routeId)));
+
+            // when
+            TripDetailsResponse response = service.getTrip(tripId);
+
+            // then
+            assertThat(response.trip())
+                    .isEqualTo(new TripExecutionResponse(
+                            tripId, assignmentId, routeId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null));
+            assertThat(response.route().id()).isEqualTo(routeId);
+            assertThat(response.route().points()).hasSize(3);
+            assertThat(response.steps()).isEmpty();
+            verifyNoInteractions(participantDirectory);
+        }
+
+        @Test
+        void shouldReturnTripDetails_whenCallerIsAssignedDriver() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+
+            TripExecutionEntity trip =
+                    new TripExecutionEntity(tripId, assignmentId, TripExecutionStatus.PLANNED, null, null, CREATED_AT);
+            when(tripExecutionRepository.findById(tripId)).thenReturn(Optional.of(trip));
+            when(routeAssignmentDirectory.findById(assignmentId))
+                    .thenReturn(Optional.of(activeAssignment(assignmentId, routeId, driverId)));
+            when(currentParticipant.get())
+                    .thenReturn(new AuthenticatedParticipant("driver-1", Set.of(ParticipantRole.DRIVER)));
+            when(participantDirectory.findIdByKeycloakSubject("driver-1"))
+                    .thenReturn(Optional.of(new ParticipantId(driverId)));
+            when(routePlanDirectory.findById(new RouteId(routeId))).thenReturn(Optional.of(sampleRoutePlan(routeId)));
+
+            // when
+            TripDetailsResponse response = service.getTrip(tripId);
+
+            // then
+            assertThat(response.trip().id()).isEqualTo(tripId);
+            assertThat(response.trip().status()).isEqualTo(TripExecutionStatus.PLANNED);
+            assertThat(response.route().name()).isEqualTo("Gdansk-Warsaw delivery");
+            assertThat(response.steps()).isEmpty();
+        }
+
+        @Test
+        void shouldThrowAccessDenied_whenDifferentDriverRequestsTripDetails() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID assignedDriverId = UUID.randomUUID();
+            UUID otherDriverId = UUID.randomUUID();
+
+            TripExecutionEntity trip =
+                    new TripExecutionEntity(tripId, assignmentId, TripExecutionStatus.PLANNED, null, null, CREATED_AT);
+            when(tripExecutionRepository.findById(tripId)).thenReturn(Optional.of(trip));
+            when(routeAssignmentDirectory.findById(assignmentId))
+                    .thenReturn(Optional.of(activeAssignment(assignmentId, routeId, assignedDriverId)));
+            when(currentParticipant.get())
+                    .thenReturn(new AuthenticatedParticipant("driver-2", Set.of(ParticipantRole.DRIVER)));
+            when(participantDirectory.findIdByKeycloakSubject("driver-2"))
+                    .thenReturn(Optional.of(new ParticipantId(otherDriverId)));
+
+            // when & then
+            assertThatThrownBy(() -> service.getTrip(tripId)).isInstanceOf(TripExecutionAccessDeniedException.class);
+            verifyNoInteractions(routePlanDirectory);
+        }
+
+        @Test
+        void shouldThrowAccessDenied_whenDriverHasNoParticipantRecord() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID assignedDriverId = UUID.randomUUID();
+
+            TripExecutionEntity trip =
+                    new TripExecutionEntity(tripId, assignmentId, TripExecutionStatus.PLANNED, null, null, CREATED_AT);
+            when(tripExecutionRepository.findById(tripId)).thenReturn(Optional.of(trip));
+            when(routeAssignmentDirectory.findById(assignmentId))
+                    .thenReturn(Optional.of(activeAssignment(assignmentId, routeId, assignedDriverId)));
+            when(currentParticipant.get())
+                    .thenReturn(new AuthenticatedParticipant("unprovisioned-driver", Set.of(ParticipantRole.DRIVER)));
+            when(participantDirectory.findIdByKeycloakSubject("unprovisioned-driver"))
+                    .thenReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> service.getTrip(tripId)).isInstanceOf(TripExecutionAccessDeniedException.class);
+            verifyNoInteractions(routePlanDirectory);
+        }
+
+        @Test
+        void shouldThrowNotFound_whenTripDoesNotExist() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            when(tripExecutionRepository.findById(tripId)).thenReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> service.getTrip(tripId)).isInstanceOf(TripExecutionNotFoundException.class);
+            verifyNoInteractions(routeAssignmentDirectory, routePlanDirectory);
+        }
+
+        @Test
+        void shouldThrowNotFound_whenRoutePlanIsMissing() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+
+            TripExecutionEntity trip =
+                    new TripExecutionEntity(tripId, assignmentId, TripExecutionStatus.PLANNED, null, null, CREATED_AT);
+            when(tripExecutionRepository.findById(tripId)).thenReturn(Optional.of(trip));
+            when(routeAssignmentDirectory.findById(assignmentId))
+                    .thenReturn(Optional.of(activeAssignment(assignmentId, routeId, driverId)));
+            when(currentParticipant.get())
+                    .thenReturn(new AuthenticatedParticipant("dispatcher-1", Set.of(ParticipantRole.DISPATCHER)));
+            when(routePlanDirectory.findById(new RouteId(routeId))).thenReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> service.getTrip(tripId)).isInstanceOf(TripExecutionNotFoundException.class);
+        }
+    }
+
+    private static RouteAssignmentSummary activeAssignment(UUID assignmentId, UUID routeId, UUID driverId) {
+        return new RouteAssignmentSummary(
+                assignmentId, new RouteId(routeId), new ParticipantId(driverId), CREATED_AT, null);
+    }
+
+    private static RoutePlanSummary sampleRoutePlan(UUID routeId) {
+        return new RoutePlanSummary(
+                routeId,
+                "Gdansk-Warsaw delivery",
+                "ASSIGNED",
+                STARTED_AT,
+                "Gdansk depot",
+                "Warsaw warehouse",
+                COMPLETED_AT,
+                CREATED_AT,
+                CREATED_AT,
+                List.of(
+                        new RoutePointSummary(
+                                UUID.randomUUID(), 1, "START", "Gdansk depot", 54.352, 18.6466, null, null),
+                        new RoutePointSummary(
+                                UUID.randomUUID(), 2, "STOP", "Lodz warehouse", 51.7592, 19.455, "UNLOADING", 1800),
+                        new RoutePointSummary(
+                                UUID.randomUUID(), 3, "END", "Warsaw warehouse", 52.2297, 21.0122, null, null)));
+    }
+}

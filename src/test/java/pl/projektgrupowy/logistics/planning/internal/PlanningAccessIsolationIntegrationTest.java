@@ -128,8 +128,6 @@ class PlanningAccessIsolationIntegrationTest {
             assertThat(assignRouteB).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(listDrivers).hasStatus(HttpStatus.FORBIDDEN);
         }
-
-        // TODO(#13): verify a driver cannot submit GPS telemetry or trip lifecycle events for another driver's trip.
     }
 
     @Nested
@@ -205,7 +203,6 @@ class PlanningAccessIsolationIntegrationTest {
                     """);
         }
 
-        // TODO(#13): verify client A cannot read client B's delivery or trip status once tracking endpoints land.
         // TODO(#15): verify client A cannot read client B's live location or location history once tracking endpoints
         // land.
     }
