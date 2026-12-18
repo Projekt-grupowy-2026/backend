@@ -2,7 +2,7 @@
 
 Modular monolith built with Spring Modulith ([ADR 0001](../adr/0001-stack-technologiczny.md)). Base package: `pl.projektgrupowy.logistics`.
 
-This is a living document: update it whenever a module's public API, events, or owned tables change. Only the module skeleton exists today; planned responsibilities are marked as such.
+This is a living document: update it whenever a module's public API, events, or owned tables change. Planned responsibilities are marked as such.
 
 ## Rules
 
@@ -29,14 +29,14 @@ graph LR
 ### `access`
 
 - **Allowed dependencies:** none (`{}`).
-- **Current public API:** `ParticipantId`, `ParticipantRole`, `ParticipantSummary`, `ParticipantDirectory` (read-only driver listing via `findAllDrivers()`, driver existence check via `existsDriverById(...)`, and subject lookup), `AuthenticatedParticipant` (Keycloak `sub` + application roles), `CurrentParticipant` (resolves the participant of the current request), `ParticipantResolver` (resolves or provisions a persisted `participant` row with its last-seen application role for a Keycloak `sub`).
-- **Implemented (#8, #9, #10, #11):** OAuth2 Resource Server JWT validation against Keycloak (`logistics` realm: issuer, audience `logistics-backend`, signature), mapping the realm roles `dispatcher`, `driver`, `client` to `ROLE_DISPATCHER`, `ROLE_DRIVER`, `ROLE_CLIENT` (other Keycloak roles are ignored), default-deny (`anyRequest().authenticated()`; only `GET /actuator/health`, `/actuator/health/liveness` and `/actuator/health/readiness` are public), the smoke endpoint `GET /api/v1/me` (#9), dispatcher-only `GET /api/v1/drivers` (#11), stateless sessions, method security (`@PreAuthorize`), idempotent `participant` table provisioning via `ParticipantResolver`, and participant lookup via `ParticipantDirectory`.
+- **Current public API:** `ParticipantId`, `ParticipantRole`, `ParticipantSummary`, `ParticipantDirectory` (read-only driver listing via `findAllDrivers()`, driver existence check via `existsDriverById(...)`, and subject lookup), `AuthenticatedParticipant` (Keycloak `sub`, resolved `displayName` from `name` → `preferred_username` → `sub`, and application roles), `CurrentParticipant` (resolves the participant of the current request), `ParticipantResolver` (resolves or provisions a persisted `participant` row with its display name and last-seen application role for a Keycloak `sub`).
+- **Implemented (#8, #9, #10, #11):** OAuth2 Resource Server JWT validation against Keycloak (`logistics` realm: issuer, audience `logistics-backend`, signature), mapping the realm roles `dispatcher`, `driver`, `client` to `ROLE_DISPATCHER`, `ROLE_DRIVER`, `ROLE_CLIENT` (other Keycloak roles are ignored), automatic idempotent `participant` provisioning from authenticated JWTs (`ParticipantProvisioningFilter`), configurable CORS (`logistics.cors.allowed-origins`; empty by default, `localhost:3000`/`5173` in `local`), RFC 9457 `ProblemDetail` (`application/problem+json`) responses for `401` and `403`, default-deny (`anyRequest().authenticated()`; only `GET /actuator/health`, `/actuator/health/liveness` and `/actuator/health/readiness` are public), the smoke endpoint `GET /api/v1/me` (#9), dispatcher-only `GET /api/v1/drivers` (#11), stateless sessions, method security (`@PreAuthorize`), and participant lookup via `ParticipantDirectory`.
 - **Planned responsibilities:** read-scope resolution so clients only see their own deliveries.
 
 ### `planning`
 
 - **Allowed dependencies:** `access`.
-- **Current public API:** `RouteId`, `RouteAssignment`, `RouteAssigned` (application event published on driver assignment), `RouteAssignmentSummary`, `RouteAssignmentDirectory` (read-only lookup of assignments by single ID or batch IDs), `RoutePlanSummary`, `RoutePointSummary`, `RoutePlanDirectory` (read-only lookup of route plans with ordered points by ID), `AssignedTripLookup` (SPI implemented by `tracking` to expose trip IDs for assignments without reversing the dependency graph).
+- **Current public API:** `RouteId`, `RouteAssigned` (application event published on driver assignment), `RouteAssignmentSummary`, `RouteAssignmentDirectory` (read-only lookup of assignments by single ID or batch IDs), `RoutePlanSummary`, `RoutePointSummary`, `RoutePlanDirectory` (read-only lookup of route plans with ordered points by ID), `AssignedTripLookup` (SPI implemented by `tracking` to expose trip IDs for assignments without reversing the dependency graph).
 - **Implemented (#10, #11, #12, #13):** Dispatcher-only (`ROLE_DISPATCHER`) CRUD for route plans (`GET`/`POST /api/v1/routes`, `GET`/`PUT`/`DELETE /api/v1/routes/{routeId}`) backed by `route_plan`, `route_step`, `route_segment` (`geography(LineString, 4326)`), and `route_stop` (`geography(Point, 4326)`), with domain validation (`422` ProblemDetail), conflict protection for assigned plans (`409`), pessimistic write locking on mutations, dispatcher-only driver assignment (`POST /api/v1/routes/{routeId}/assignments`, transitioning `DRAFT` → `ASSIGNED` under `route_assignment` and publishing `RouteAssigned`), driver-scoped assigned routes query (`GET /api/v1/driver/routes`, `ROLE_DRIVER`) returning populated `tripId` values via `AssignedTripLookup`, and read-only route plan / batch assignment lookup APIs for downstream modules.
 
 ### `tracking`
@@ -49,6 +49,6 @@ graph LR
 ### `eta`
 
 - **Allowed dependencies:** `access`, `planning`, `tracking`.
-- **Current public API:** `RouteEta`.
+- **Current public API:** none yet.
 - **Current internal skeleton:** `TrackingEventListener` (`@ApplicationModuleListener` hooks for `VehiclePositionRecorded`, `TripStarted`, and `TripCompleted`).
 - **Planned responsibilities (#3, #17):** Listening to `tracking` events to recalculate estimated arrival times to upcoming waypoints using PostGIS distances and exposing delay indicators to dispatchers and clients.

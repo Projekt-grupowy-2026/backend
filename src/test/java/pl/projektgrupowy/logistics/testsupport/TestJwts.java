@@ -18,12 +18,25 @@ public final class TestJwts {
     private TestJwts() {}
 
     public static RequestPostProcessor keycloakJwt(String subject, String... realmRoles) {
+        return keycloakJwtWithProfile(subject, null, null, realmRoles);
+    }
+
+    public static RequestPostProcessor keycloakJwtWithProfile(
+            String subject, String name, String preferredUsername, String... realmRoles) {
         List<String> roles = List.of(realmRoles);
         List<GrantedAuthority> authorities = Arrays.stream(realmRoles)
                 .filter(APPLICATION_ROLES::contains)
                 .map(role -> (GrantedAuthority) new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(Locale.ROOT)))
                 .toList();
-        return jwt().jwt(token -> token.subject(subject).claim("realm_access", Map.of("roles", roles)))
+        return jwt().jwt(token -> {
+                    token.subject(subject).claim("realm_access", Map.of("roles", roles));
+                    if (name != null) {
+                        token.claim("name", name);
+                    }
+                    if (preferredUsername != null) {
+                        token.claim("preferred_username", preferredUsername);
+                    }
+                })
                 .authorities(authorities);
     }
 }

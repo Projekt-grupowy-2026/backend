@@ -70,8 +70,9 @@ class RoutePlanServiceTest {
         // given
         var participantId = new ParticipantId(UUID.randomUUID());
         when(currentParticipant.get())
-                .thenReturn(new AuthenticatedParticipant("dispatcher-sub", Set.of(ParticipantRole.DISPATCHER)));
-        when(participantResolver.resolveOrCreate("dispatcher-sub", "dispatcher-sub", ParticipantRole.DISPATCHER))
+                .thenReturn(new AuthenticatedParticipant(
+                        "dispatcher-sub", "Anna Nowak", Set.of(ParticipantRole.DISPATCHER)));
+        when(participantResolver.resolveOrCreate("dispatcher-sub", "Anna Nowak", ParticipantRole.DISPATCHER))
                 .thenReturn(participantId);
         when(routePlanRepository.save(any(RoutePlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 

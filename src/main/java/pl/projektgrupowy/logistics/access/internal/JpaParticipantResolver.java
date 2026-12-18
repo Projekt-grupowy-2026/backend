@@ -32,8 +32,16 @@ class JpaParticipantResolver implements ParticipantResolver {
                 (displayName == null || displayName.isBlank()) ? keycloakSubject : displayName.trim();
 
         Optional<ParticipantEntity> existing = participantRepository.findByKeycloakSubject(keycloakSubject);
-        if (existing.isPresent() && (role == null || existing.get().getRole() == role)) {
-            return new ParticipantId(existing.get().getId());
+        if (existing.isPresent()) {
+            ParticipantEntity current = existing.get();
+            boolean roleMatches = role == null || current.getRole() == role;
+            boolean displayNameNeedsUpdate = !effectiveDisplayName.equals(current.getDisplayName())
+                    && !effectiveDisplayName.equals(keycloakSubject);
+            if (roleMatches && !displayNameNeedsUpdate) {
+                return new ParticipantId(current.getId());
+            }
+            String nextDisplayName = displayNameNeedsUpdate ? effectiveDisplayName : current.getDisplayName();
+            return upsertAndFind(keycloakSubject, nextDisplayName, role);
         }
         return upsertAndFind(keycloakSubject, effectiveDisplayName, role);
     }

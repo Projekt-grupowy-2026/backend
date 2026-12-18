@@ -55,7 +55,10 @@ class RoutePlanValidatorTest {
         assertThat(firstSegment.path().getSRID()).isEqualTo(4326);
         assertThat(firstSegment.path().getNumPoints()).isEqualTo(2);
         assertThat(firstSegment.plannedDistanceM()).isPositive();
-        assertThat(firstSegment.plannedDurationSeconds()).isPositive();
+        assertThat(firstSegment.plannedDurationSeconds())
+                .isEqualTo(RouteGeometry.estimateDurationSeconds(firstSegment.plannedDistanceM()));
+        assertThat(RouteGeometry.estimateDurationSeconds(java.math.BigDecimal.valueOf(50_000)))
+                .isEqualTo(3600);
 
         assertThat(stop.plannedStartAt()).isEqualTo(firstSegment.plannedArrivalAt());
         assertThat(secondSegment.plannedArrivalAt())

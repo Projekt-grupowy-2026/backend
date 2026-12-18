@@ -59,7 +59,7 @@ class RoutePlanService {
 
         var caller = currentParticipant.get();
         ParticipantId participantId =
-                participantResolver.resolveOrCreate(caller.subject(), caller.subject(), ParticipantRole.DISPATCHER);
+                participantResolver.resolveOrCreate(caller.subject(), caller.displayName(), ParticipantRole.DISPATCHER);
 
         Instant now = clock.instant();
         UUID routePlanId = UUID.randomUUID();

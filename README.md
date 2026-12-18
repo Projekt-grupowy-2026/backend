@@ -46,12 +46,12 @@ Startuje PostgreSQL 18 + PostGIS na `127.0.0.1:5432` (bazy `logistics` i `keyclo
 ./gradlew bootRun
 ```
 
-Aplikacja nasłuchuje na `http://localhost:8080`. `spring-boot-docker-compose` podłącza ją do bazy z `compose.yaml`, a JWT są weryfikowane względem `http://localhost:8280/realms/logistics` (inny adres: zmienna `KEYCLOAK_ISSUER_URI`).
+Aplikacja nasłuchuje na `http://localhost:8080`. `spring-boot-docker-compose` podłącza ją do bazy z `compose.yaml`, migracje Flyway (`V1`–`V5`) uruchamiają się automatycznie przy starcie, Hibernate waliduje schemat (`ddl-auto: validate`), a JWT są weryfikowane względem `http://localhost:8280/realms/logistics` (inny adres: zmienna `KEYCLOAK_ISSUER_URI`).
 
-Do czasu dodania migracji Flyway (#4) Hibernate działa w trybie `validate` bez tabel w bazie, więc start może się zakończyć błędem walidacji schematu (np. brak tabeli `event_publication`). Wtedy lokalnie uruchom tymczasowo:
+Dla lokalnego frontendu (CORS dla `http://localhost:3000` i `http://localhost:5173`) oraz Swagger UI uruchom aplikację z profilem `local`:
 
 ```bash
-SPRING_JPA_HIBERNATE_DDL_AUTO=update ./gradlew bootRun
+SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
 
 ### 3. Healthcheck (bez tokenu)
@@ -96,4 +96,4 @@ Usuwa kontenery i wolumeny; przy następnym `up` baza i realm Keycloaka zostaną
 | `401` mimo tokenu | Token wygasł (pobierz nowy) albo `iss` w tokenie nie zgadza się z `KEYCLOAK_ISSUER_URI`. Token musi być pobrany przez `http://localhost:8280`. |
 | `403` | Użytkownik nie ma wymaganej roli realmu (`dispatcher`, `driver`, `client`). |
 | Port `5432` lub `8280` zajęty | Ustaw `POSTGRES_PORT` lub `KEYCLOAK_PORT` przed `docker compose up`. |
-| Błąd walidacji schematu przy starcie | Patrz punkt 2 (brak migracji Flyway do czasu #4). |
+| Błąd walidacji schematu przy starcie | Nieaktualny wolumen lokalnej bazy — wykonaj `docker compose down -v` i uruchom ponownie `docker compose up -d --build --wait`. |

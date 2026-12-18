@@ -32,15 +32,15 @@ Local Docker Compose commands (verified against local Docker):
 - `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.2 on `127.0.0.1:8280` (realm `logistics`).
 - `docker compose down -v` — stops the stack and removes volumes for a clean re-import of the database and Keycloak realm.
 - `./docker/keycloak/token.sh [username] [client_id]` — prints a local dev JWT from Keycloak (defaults: `dispatcher1`, `frontend-web`).
-- `SPRING_PROFILES_ACTIVE=local ./gradlew bootRun` (or `./gradlew bootRun --args='--spring.profiles.active=local'`) — starts the backend with the `local` profile, which enables OpenAPI docs (`/v3/api-docs`) and Swagger UI (`/swagger-ui.html`, `/swagger-ui/index.html`). Both are disabled and denied by default in non-local profiles.
+- `SPRING_PROFILES_ACTIVE=local ./gradlew bootRun` (or `./gradlew bootRun --args='--spring.profiles.active=local'`) — starts the backend with the `local` profile, which enables OpenAPI docs (`/v3/api-docs`), Swagger UI (`/swagger-ui.html`, `/swagger-ui/index.html`), and CORS for `http://localhost:3000` and `http://localhost:5173`. OpenAPI/Swagger and cross-origin access are disabled by default in non-local profiles (configure `CORS_ALLOWED_ORIGINS` if needed).
 
-Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`. The JWT issuer defaults to the local realm (`http://localhost:8280/realms/logistics`); override it with `KEYCLOAK_ISSUER_URI`. End-to-end app startup is not yet verified until database migrations (#4) land.
+Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`. Flyway migrations (`V1`–`V5`) run automatically on startup and Hibernate validates the schema (`ddl-auto: validate`). The JWT issuer defaults to the local realm (`http://localhost:8280/realms/logistics`); override it with `KEYCLOAK_ISSUER_URI`.
 
 CI (`.github/workflows/ci.yml`) runs `./gradlew check --no-daemon` on pull requests targeting `main` and pushes to `main`. Run it before pushing.
 
 ## Architecture and module boundaries
 
-Only the module skeleton exists so far; the rules below combine enforced code boundaries with accepted `docs/adr/0001-stack-technologiczny.md` and apply to all new code.
+The rules below combine enforced code boundaries with accepted `docs/adr/0001-stack-technologiczny.md` and `docs/adr/0005-aktualizacja-spring-boot-4-2.md` and apply to all new code.
 
 - **Modules and enforced DAG:** `access` ← `planning` ← `tracking` ← `eta` (`@ApplicationModule(allowedDependencies = ...)` in each module's `package-info.java`, verified by `ModularityTest`). Root package types are the public API; implementation stays under `<module>.internal`. Never import another module's `internal` package. See `docs/architecture/modules.md`.
 - **Inter-module communication:** `tracking` will publish application events after persisting position or trip events; `eta` will react via listeners backed by the Spring Modulith JPA event publication registry. Modules do not call each other's repositories directly.

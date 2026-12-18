@@ -22,7 +22,11 @@ interface ParticipantRepository extends JpaRepository<ParticipantEntity, UUID> {
                     INSERT INTO participant (id, keycloak_subject, display_name, role, created_at)
                     VALUES (:id, :keycloakSubject, :displayName, :role, :createdAt)
                     ON CONFLICT (keycloak_subject) DO UPDATE
-                    SET role = COALESCE(EXCLUDED.role, participant.role)
+                    SET display_name = CASE
+                            WHEN EXCLUDED.display_name <> participant.keycloak_subject THEN EXCLUDED.display_name
+                            ELSE participant.display_name
+                        END,
+                        role = COALESCE(EXCLUDED.role, participant.role)
                     """, nativeQuery = true)
     int insertIfAbsent(UUID id, String keycloakSubject, String displayName, String role, Instant createdAt);
 }
