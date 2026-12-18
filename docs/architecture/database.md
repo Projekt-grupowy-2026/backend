@@ -190,7 +190,7 @@ To tabela aktualnych wyników, nie historia wszystkich przeliczeń. `delay_minut
 
 ## `event_publication` (Spring Modulith)
 
-Tabela infrastrukturalna Spring Modulith jest tworzona przez jawną migrację Flyway (`V1__modulith_event_publication.sql`). Dla używanej linii Spring Modulith 2.2.x zawiera:
+Tabela infrastrukturalna Spring Modulith jest tworzona przez jawną migrację Flyway (`V3__modulith_event_publication.sql`). Dla używanej linii Spring Modulith 2.2.x zawiera:
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
