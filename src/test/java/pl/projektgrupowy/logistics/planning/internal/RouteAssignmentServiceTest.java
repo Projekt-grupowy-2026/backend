@@ -3,25 +3,32 @@ package pl.projektgrupowy.logistics.planning.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import pl.projektgrupowy.logistics.access.AuthenticatedParticipant;
 import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
+import pl.projektgrupowy.logistics.planning.AssignedTripLookup;
+import pl.projektgrupowy.logistics.planning.RouteAssigned;
+import pl.projektgrupowy.logistics.planning.RouteId;
 
 @ExtendWith(MockitoExtension.class)
 class RouteAssignmentServiceTest {
@@ -47,6 +54,12 @@ class RouteAssignmentServiceTest {
     @Mock
     private ParticipantDirectory participantDirectory;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private AssignedTripLookup assignedTripLookup;
+
     private RouteAssignmentService service;
 
     @BeforeEach
@@ -58,6 +71,8 @@ class RouteAssignmentServiceTest {
                 routeAssignmentRepository,
                 currentParticipant,
                 participantDirectory,
+                eventPublisher,
+                Optional.of(assignedTripLookup),
                 FIXED_CLOCK);
     }
 
@@ -66,6 +81,7 @@ class RouteAssignmentServiceTest {
         // given
         UUID routeId = UUID.randomUUID();
         UUID driverId = UUID.randomUUID();
+        UUID tripId = UUID.randomUUID();
         RoutePlanEntity draftPlan = routePlan(routeId, RoutePlanStatus.DRAFT);
 
         when(routePlanRepository.findByIdForUpdate(routeId)).thenReturn(Optional.of(draftPlan));
@@ -74,6 +90,7 @@ class RouteAssignmentServiceTest {
         when(participantDirectory.existsDriverById(new ParticipantId(driverId))).thenReturn(true);
         when(routePlanRepository.save(any(RoutePlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(routeAssignmentRepository.save(any(RouteAssignmentEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignedTripLookup.findTripIdByAssignmentId(any(UUID.class))).thenReturn(Optional.of(tripId));
 
         // when
         RouteAssignmentResponse response = service.assignDriver(routeId, new AssignDriverRequest(driverId));
@@ -82,10 +99,16 @@ class RouteAssignmentServiceTest {
         assertThat(response.id()).isNotNull();
         assertThat(response.routeId()).isEqualTo(routeId);
         assertThat(response.driverParticipantId()).isEqualTo(driverId);
-        assertThat(response.tripId()).isNull();
+        assertThat(response.tripId()).isEqualTo(tripId);
         assertThat(response.assignedAt()).isEqualTo(FIXED_NOW);
         assertThat(draftPlan.getStatus()).isEqualTo(RoutePlanStatus.ASSIGNED);
         assertThat(draftPlan.getUpdatedAt()).isEqualTo(FIXED_NOW);
+
+        ArgumentCaptor<RouteAssigned> eventCaptor = ArgumentCaptor.forClass(RouteAssigned.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue())
+                .isEqualTo(
+                        new RouteAssigned(response.id(), new RouteId(routeId), new ParticipantId(driverId), FIXED_NOW));
     }
 
     @Test
@@ -163,6 +186,7 @@ class RouteAssignmentServiceTest {
         UUID driverId = UUID.randomUUID();
         UUID routeId = UUID.randomUUID();
         UUID assignmentId = UUID.randomUUID();
+        UUID tripId = UUID.randomUUID();
         UUID stopStepId = UUID.randomUUID();
 
         RoutePlanEntity plan = routePlan(routeId, RoutePlanStatus.ASSIGNED);
@@ -187,6 +211,8 @@ class RouteAssignmentServiceTest {
         when(routeStepRepository.findByRoutePlanIdInOrderByRoutePlanIdAscSequenceNoAsc(List.of(routeId)))
                 .thenReturn(List.of(segmentStep, stopStep));
         when(routeStopRepository.findByStepIdIn(List.of(stopStepId))).thenReturn(List.of(stop));
+        when(assignedTripLookup.findTripIdsByAssignmentIds(List.of(assignmentId)))
+                .thenReturn(Map.of(assignmentId, tripId));
 
         // when
         DriverAssignedRoutesResponse response = service.listForCurrentDriver();
@@ -195,7 +221,7 @@ class RouteAssignmentServiceTest {
         assertThat(response.items()).hasSize(1);
         DriverAssignedRouteItem item = response.items().getFirst();
         assertThat(item.assignmentId()).isEqualTo(assignmentId);
-        assertThat(item.tripId()).isNull();
+        assertThat(item.tripId()).isEqualTo(tripId);
         assertThat(item.route().id()).isEqualTo(routeId);
         assertThat(item.route().status()).isEqualTo(RoutePlanStatus.ASSIGNED);
         assertThat(item.route().points())

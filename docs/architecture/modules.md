@@ -36,18 +36,19 @@ graph LR
 ### `planning`
 
 - **Allowed dependencies:** `access`.
-- **Current public API:** `RouteId`, `RouteAssignment`.
-- **Implemented (#10, #11):** Dispatcher-only (`ROLE_DISPATCHER`) CRUD for route plans (`GET`/`POST /api/v1/routes`, `GET`/`PUT`/`DELETE /api/v1/routes/{routeId}`) backed by `route_plan`, `route_step`, `route_segment` (`geography(LineString, 4326)`), and `route_stop` (`geography(Point, 4326)`), with domain validation (`422` ProblemDetail), conflict protection for assigned plans (`409`), pessimistic write locking on mutations, dispatcher-only driver assignment (`POST /api/v1/routes/{routeId}/assignments`, transitioning `DRAFT` → `ASSIGNED` under `route_assignment`), and driver-scoped assigned routes query (`GET /api/v1/driver/routes`, `ROLE_DRIVER`).
+- **Current public API:** `RouteId`, `RouteAssignment`, `RouteAssigned` (application event published on driver assignment), `RouteAssignmentSummary`, `RouteAssignmentDirectory` (read-only lookup of assignments by ID), `AssignedTripLookup` (SPI implemented by `tracking` to expose trip IDs for assignments without reversing the dependency graph).
+- **Implemented (#10, #11, #12):** Dispatcher-only (`ROLE_DISPATCHER`) CRUD for route plans (`GET`/`POST /api/v1/routes`, `GET`/`PUT`/`DELETE /api/v1/routes/{routeId}`) backed by `route_plan`, `route_step`, `route_segment` (`geography(LineString, 4326)`), and `route_stop` (`geography(Point, 4326)`), with domain validation (`422` ProblemDetail), conflict protection for assigned plans (`409`), pessimistic write locking on mutations, dispatcher-only driver assignment (`POST /api/v1/routes/{routeId}/assignments`, transitioning `DRAFT` → `ASSIGNED` under `route_assignment` and publishing `RouteAssigned`), and driver-scoped assigned routes query (`GET /api/v1/driver/routes`, `ROLE_DRIVER`) returning populated `tripId` values via `AssignedTripLookup`.
 
 ### `tracking`
 
 - **Allowed dependencies:** `access`, `planning`.
-- **Current public API:** `VehiclePositionRecorded`.
-- **Planned responsibilities (#12–#16):** Trip execution lifecycle (`PLANNED`, `IN_PROGRESS`, `COMPLETED`), driver-scoped GPS and speed ingestion, location sharing toggle, location history, stop start/end events, and publishing application events after persisting position or trip events.
+- **Current public API:** `TripId`, `TripStarted`, `TripCompleted`, `VehiclePositionRecorded`.
+- **Implemented (#12):** Trip execution persistence (`trip_execution` via `V5__tracking_initial_schema.sql`), synchronous `PLANNED` trip creation on `planning.RouteAssigned`, `AssignedTripLookup` implementation, driver-only lifecycle transition endpoints (`POST /api/v1/trips/{tripId}/start`, `POST /api/v1/trips/{tripId}/finish`) enforcing `PLANNED → IN_PROGRESS → COMPLETED` under pessimistic write locking, driver ownership checks (`403` for other drivers), revoked-assignment start rejection (`409`), `Clock`-based timestamps, and Spring Modulith event publication (`TripStarted`, `TripCompleted`).
+- **Planned responsibilities (#13–#16):** Driver-scoped GPS and speed ingestion, location sharing toggle, location history, stop start/end events, and publishing `VehiclePositionRecorded` after persisting position samples.
 
 ### `eta`
 
 - **Allowed dependencies:** `access`, `planning`, `tracking`.
 - **Current public API:** `RouteEta`.
-- **Current internal skeleton:** `TrackingEventListener`.
+- **Current internal skeleton:** `TrackingEventListener` (`@ApplicationModuleListener` hooks for `VehiclePositionRecorded`, `TripStarted`, and `TripCompleted`).
 - **Planned responsibilities (#3, #17):** Listening to `tracking` events to recalculate estimated arrival times to upcoming waypoints using PostGIS distances and exposing delay indicators to dispatchers and clients.
