@@ -424,6 +424,8 @@ paths:
                     delayMinutes: 0
                     delayStatus: ON_TIME
                     calculatedAt: '2026-12-10T09:05:13Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -739,7 +741,7 @@ paths:
       - Trips
       operationId: getTrip
       summary: Get trip execution with planned, actual and ETA data for each point
-      x-required-role: dispatcher
+      x-required-role: dispatcher, driver (own assigned trip)
       responses:
         '200':
           description: Trip details returned.
@@ -747,6 +749,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TripDetails'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
