@@ -9,7 +9,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,7 +41,18 @@ class SecurityConfigurationTest {
         var result = mvc.get().uri("/probe/authenticated");
 
         // then
-        assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(result)
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .headers()
+                .hasValue(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        assertThat(result).bodyJson().isLenientlyEqualTo("""
+                {
+                  "status": 401,
+                  "title": "Unauthorized",
+                  "code": "UNAUTHORIZED"
+                }
+                """);
     }
 
     @Test
@@ -57,7 +70,18 @@ class SecurityConfigurationTest {
         var result = mvc.get().uri("/actuator/health-not-listed");
 
         // then
-        assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(result)
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .headers()
+                .hasValue(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        assertThat(result).bodyJson().isLenientlyEqualTo("""
+                {
+                  "status": 401,
+                  "title": "Unauthorized",
+                  "code": "UNAUTHORIZED"
+                }
+                """);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -73,6 +97,18 @@ class SecurityConfigurationTest {
 
         // then
         assertThat(result).hasStatus(status);
+        if (status == HttpStatus.FORBIDDEN.value()) {
+            assertThat(result)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .isLenientlyEqualTo("""
+                            {
+                              "status": 403,
+                              "title": "Forbidden",
+                              "code": "FORBIDDEN"
+                            }
+                            """);
+        }
     }
 
     @Test

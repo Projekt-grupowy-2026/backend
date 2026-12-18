@@ -13,7 +13,7 @@ Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0
 
 ### Migracje
 
-- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/`.
+- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V5` obejmują `event_publication`, `participant`, `planning` oraz `tracking`).
 - Nazwy migracji mają format `V{version}__{module}_{description}.sql`, np. `V1__access_initial_schema.sql`.
 - Migracje są dopisywane, a nie edytowane po zastosowaniu we współdzielonym środowisku.
 - Hibernate używa `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
@@ -190,7 +190,7 @@ To tabela aktualnych wyników, nie historia wszystkich przeliczeń. `delay_minut
 
 ## `event_publication` (Spring Modulith)
 
-Tabela infrastrukturalna Spring Modulith jest tworzona przez jawną migrację Flyway. Dla używanej linii Spring Modulith 2.1.x zawiera:
+Tabela infrastrukturalna Spring Modulith jest tworzona przez jawną migrację Flyway (`V3__modulith_event_publication.sql`). Dla używanej linii Spring Modulith 2.2.x zawiera:
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|

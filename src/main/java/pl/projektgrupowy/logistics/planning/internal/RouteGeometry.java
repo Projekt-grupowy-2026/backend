@@ -13,8 +13,8 @@ final class RouteGeometry {
 
     static final int WGS84_SRID = 4326;
     private static final double EARTH_MEAN_RADIUS_METERS = 6_371_008.8;
-    // MVP straight-line duration estimate at 60 km/h average road speed.
-    private static final double DEFAULT_AVERAGE_SPEED_MPS = 60_000.0 / 3_600.0;
+    // MVP straight-line duration estimate at 50 km/h average road speed (docs/architecture/eta.md).
+    private static final double DEFAULT_AVERAGE_SPEED_MPS = 50_000.0 / 3_600.0;
     private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), WGS84_SRID);
 
     private RouteGeometry() {}

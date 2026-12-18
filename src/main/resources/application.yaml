@@ -57,6 +57,10 @@ springdoc:
   swagger-ui:
     enabled: false
 
+logistics:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
 ---
 spring:
   config:
@@ -68,3 +72,9 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+logistics:
+  cors:
+    allowed-origins:
+      - http://localhost:3000
+      - http://localhost:5173
