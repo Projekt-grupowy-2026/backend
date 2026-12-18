@@ -1,5 +1,8 @@
 package pl.projektgrupowy.logistics.planning.internal;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -21,13 +24,28 @@ class JpaRouteAssignmentDirectory implements RouteAssignmentDirectory {
     @Override
     @Transactional(readOnly = true)
     public Optional<RouteAssignmentSummary> findById(UUID assignmentId) {
-        return routeAssignmentRepository
-                .findById(assignmentId)
-                .map(entity -> new RouteAssignmentSummary(
-                        entity.getId(),
-                        new RouteId(entity.getRoutePlanId()),
-                        new ParticipantId(entity.getDriverParticipantId()),
-                        entity.getAssignedAt(),
-                        entity.getRevokedAt()));
+        return routeAssignmentRepository.findById(assignmentId).map(JpaRouteAssignmentDirectory::toSummary);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, RouteAssignmentSummary> findByIds(Collection<UUID> assignmentIds) {
+        if (assignmentIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, RouteAssignmentSummary> summaries = new LinkedHashMap<>();
+        for (RouteAssignmentEntity entity : routeAssignmentRepository.findAllById(assignmentIds)) {
+            summaries.put(entity.getId(), toSummary(entity));
+        }
+        return summaries;
+    }
+
+    private static RouteAssignmentSummary toSummary(RouteAssignmentEntity entity) {
+        return new RouteAssignmentSummary(
+                entity.getId(),
+                new RouteId(entity.getRoutePlanId()),
+                new ParticipantId(entity.getDriverParticipantId()),
+                entity.getAssignedAt(),
+                entity.getRevokedAt());
     }
 }

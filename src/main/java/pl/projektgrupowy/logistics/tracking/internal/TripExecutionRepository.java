@@ -19,5 +19,9 @@ interface TripExecutionRepository extends JpaRepository<TripExecutionEntity, UUI
 
     List<TripExecutionEntity> findByRouteAssignmentIdInOrderByCreatedAtDescIdDesc(Collection<UUID> routeAssignmentIds);
 
+    List<TripExecutionEntity> findAllByOrderByCreatedAtDescIdDesc();
+
+    List<TripExecutionEntity> findByStatusOrderByCreatedAtDescIdDesc(TripExecutionStatus status);
+
     boolean existsByRouteAssignmentIdAndStatusNot(UUID routeAssignmentId, TripExecutionStatus status);
 }

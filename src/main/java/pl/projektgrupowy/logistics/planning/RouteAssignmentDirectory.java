@@ -1,5 +1,7 @@
 package pl.projektgrupowy.logistics.planning;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -7,4 +9,6 @@ import java.util.UUID;
 public interface RouteAssignmentDirectory {
 
     Optional<RouteAssignmentSummary> findById(UUID assignmentId);
+
+    Map<UUID, RouteAssignmentSummary> findByIds(Collection<UUID> assignmentIds);
 }
