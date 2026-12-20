@@ -977,7 +977,8 @@ components:
           oneOf:
           - $ref: '#/components/schemas/Driver'
           - type: 'null'
-          description: Kierowca z aktywnego przydziału; null bez przydziału.
+          description: Kierowca z aktywnego przydziału, a w szczegółach przejazdu kierowca tego przejazdu; null
+            bez przydziału.
         plannedStartAt:
           type:
           - string
