@@ -3,6 +3,9 @@ package pl.projektgrupowy.logistics.planning.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static pl.projektgrupowy.logistics.testsupport.TestJwts.keycloakJwt;
 
+import com.jayway.jsonpath.JsonPath;
+import java.io.UncheckedIOException;
+import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -15,6 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import pl.projektgrupowy.logistics.testsupport.ApplicationIntegrationTest;
 
 @ApplicationIntegrationTest
@@ -94,6 +98,15 @@ class RoutePlanIntegrationTest {
                   ]
                 }
                 """);
+
+        assertThat(createResult)
+                .bodyJson()
+                .extractingPath("$.points[0].plannedArrivalAt")
+                .isNull();
+        String body = responseBody(createResult);
+        List<String> arrivals = JsonPath.read(body, "$.points[1:].plannedArrivalAt");
+        assertThat(arrivals).hasSize(3).doesNotContainNull().isSorted();
+        assertThat(arrivals.getLast()).isEqualTo(JsonPath.<String>read(body, "$.plannedEndAt"));
 
         // then: verify exact DB step ordering (SEGMENT, STOP, SEGMENT, STOP, SEGMENT) and PostGIS geography round-trip
         List<String> stepTypesInOrder = jdbcClient
@@ -192,9 +205,10 @@ class RoutePlanIntegrationTest {
                   "plannedEndAt": null,
                   "startPointName": "Gdansk port",
                   "endPointName": "Warsaw terminal",
+                  "driver": null,
                   "points": [
                     { "sequence": 1, "pointType": "START", "name": "Gdansk port" },
-                    { "sequence": 2, "pointType": "END", "name": "Warsaw terminal" }
+                    { "sequence": 2, "pointType": "END", "name": "Warsaw terminal", "plannedArrivalAt": null }
                   ]
                 }
                 """);
@@ -295,5 +309,13 @@ class RoutePlanIntegrationTest {
                           "code": "INVALID_ROUTE_PLAN"
                         }
                         """);
+    }
+
+    private static String responseBody(MvcTestResult result) {
+        try {
+            return result.getResponse().getContentAsString();
+        } catch (UnsupportedEncodingException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

@@ -1,8 +1,13 @@
 package pl.projektgrupowy.logistics.access.internal;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
@@ -25,6 +30,14 @@ class JpaParticipantDirectory implements ParticipantDirectory {
         return participantRepository.findByRoleOrderByDisplayNameAscIdAsc(ParticipantRole.DRIVER).stream()
                 .map(entity -> new ParticipantSummary(new ParticipantId(entity.getId()), entity.getDisplayName()))
                 .toList();
+    }
+
+    @Override
+    public Map<ParticipantId, ParticipantSummary> findByIds(Collection<ParticipantId> participantIds) {
+        List<UUID> ids = participantIds.stream().map(ParticipantId::value).toList();
+        return participantRepository.findAllById(ids).stream()
+                .map(entity -> new ParticipantSummary(new ParticipantId(entity.getId()), entity.getDisplayName()))
+                .collect(Collectors.toMap(ParticipantSummary::id, Function.identity()));
     }
 
     @Override

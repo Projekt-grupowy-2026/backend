@@ -14,4 +14,5 @@ record TripRoutePlanResponse(
         Instant plannedEndAt,
         Instant createdAt,
         Instant updatedAt,
-        List<TripRoutePointResponse> points) {}
+        List<TripRoutePointResponse> points,
+        TripDriverResponse driver) {}

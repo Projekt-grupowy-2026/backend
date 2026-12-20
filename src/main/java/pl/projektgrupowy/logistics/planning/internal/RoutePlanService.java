@@ -13,6 +13,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.CurrentParticipant;
+import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
@@ -32,6 +33,7 @@ class RoutePlanService {
     private final RouteAssignmentRepository routeAssignmentRepository;
     private final CurrentParticipant currentParticipant;
     private final ParticipantResolver participantResolver;
+    private final ParticipantDirectory participantDirectory;
     private final Clock clock;
 
     RoutePlanService(
@@ -42,6 +44,7 @@ class RoutePlanService {
             RouteAssignmentRepository routeAssignmentRepository,
             CurrentParticipant currentParticipant,
             ParticipantResolver participantResolver,
+            ParticipantDirectory participantDirectory,
             Clock clock) {
         this.routePlanRepository = routePlanRepository;
         this.routeStepRepository = routeStepRepository;
@@ -50,6 +53,7 @@ class RoutePlanService {
         this.routeAssignmentRepository = routeAssignmentRepository;
         this.currentParticipant = currentParticipant;
         this.participantResolver = participantResolver;
+        this.participantDirectory = participantDirectory;
         this.clock = clock;
     }
 
@@ -80,7 +84,7 @@ class RoutePlanService {
         routePlanRepository.save(entity);
 
         List<RouteStopEntity> persistedStops = persistSteps(routePlanId, validated);
-        return RoutePlanResponseMapper.toResponse(entity, persistedStops);
+        return RoutePlanResponseMapper.toResponse(entity, persistedStops, null);
     }
 
     @Transactional(readOnly = true)
@@ -97,9 +101,14 @@ class RoutePlanService {
         Map<UUID, List<RouteStopEntity>> orderedStopsByPlanId =
                 RoutePlanResponseMapper.loadOrderedStopsByPlanId(planIds, routeStepRepository, routeStopRepository);
 
+        Map<UUID, RouteDriverResponse> driversByPlanId =
+                RoutePlanResponseMapper.loadDriversByPlanId(planIds, routeAssignmentRepository, participantDirectory);
+
         List<RoutePlanResponse> items = plans.stream()
                 .map(plan -> RoutePlanResponseMapper.toResponse(
-                        plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of())))
+                        plan,
+                        orderedStopsByPlanId.getOrDefault(plan.getId(), List.of()),
+                        driversByPlanId.get(plan.getId())))
                 .toList();
 
         return new RoutePlanPageResponse(items, page, size, planPage.getTotalElements());
@@ -109,7 +118,12 @@ class RoutePlanService {
     RoutePlanResponse getById(UUID routeId) {
         RoutePlanEntity entity =
                 routePlanRepository.findById(routeId).orElseThrow(() -> new RoutePlanNotFoundException(routeId));
-        return RoutePlanResponseMapper.toResponse(entity, loadOrderedStops(routeId));
+        return RoutePlanResponseMapper.toResponse(
+                entity,
+                loadOrderedStops(routeId),
+                RoutePlanResponseMapper.loadDriversByPlanId(
+                                List.of(routeId), routeAssignmentRepository, participantDirectory)
+                        .get(routeId));
     }
 
     @Transactional
@@ -139,7 +153,7 @@ class RoutePlanService {
         routePlanRepository.save(entity);
 
         List<RouteStopEntity> persistedStops = persistSteps(routeId, validated);
-        return RoutePlanResponseMapper.toResponse(entity, persistedStops);
+        return RoutePlanResponseMapper.toResponse(entity, persistedStops, null);
     }
 
     @Transactional

@@ -11,4 +11,6 @@ record TripMonitoringItemResponse(
         Instant startedAt,
         Instant completedAt,
         Object lastPosition,
-        Object eta) {}
+        Object eta,
+        TripDriverResponse driver,
+        TripRouteSummaryResponse route) {}
