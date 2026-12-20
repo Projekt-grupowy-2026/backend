@@ -12,8 +12,10 @@ import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
+import pl.projektgrupowy.logistics.access.ParticipantSummary;
 import pl.projektgrupowy.logistics.planning.RouteAssignmentDirectory;
 import pl.projektgrupowy.logistics.planning.RouteAssignmentSummary;
+import pl.projektgrupowy.logistics.planning.RouteId;
 import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
 import pl.projektgrupowy.logistics.planning.RoutePlanSummary;
 
@@ -54,10 +56,24 @@ class TripQueryService {
                 .toList();
         Map<UUID, RouteAssignmentSummary> assignmentsById = routeAssignmentDirectory.findByIds(assignmentIds);
 
+        Map<RouteId, RoutePlanSummary> routePlans = routePlanDirectory.findByIds(assignmentsById.values().stream()
+                .map(RouteAssignmentSummary::routeId)
+                .distinct()
+                .toList());
+        Map<ParticipantId, ParticipantSummary> drivers =
+                participantDirectory.findByIds(assignmentsById.values().stream()
+                        .map(RouteAssignmentSummary::driverId)
+                        .distinct()
+                        .toList());
+
         List<TripMonitoringItemResponse> items = new ArrayList<>(trips.size());
         for (TripExecutionEntity trip : trips) {
             RouteAssignmentSummary assignment = assignmentsById.get(trip.getRouteAssignmentId());
             if (assignment == null) {
+                continue;
+            }
+            RoutePlanSummary routePlan = routePlans.get(assignment.routeId());
+            if (routePlan == null) {
                 continue;
             }
             // TODO(#15): populate lastPosition once vehicle position ingestion is implemented.
@@ -70,7 +86,14 @@ class TripQueryService {
                     trip.getStartedAt(),
                     trip.getCompletedAt(),
                     null,
-                    null));
+                    null,
+                    toDriver(drivers.get(assignment.driverId())),
+                    new TripRouteSummaryResponse(
+                            routePlan.id(),
+                            routePlan.name(),
+                            routePlan.startPointName(),
+                            routePlan.endPointName(),
+                            routePlan.plannedStartAt())));
         }
         return new TripListResponse(List.copyOf(items));
     }
@@ -98,7 +121,9 @@ class TripQueryService {
                 trip.getCompletedAt());
 
         // TODO(#16): populate step executions once trip_step_execution tracking is implemented.
-        return new TripDetailsResponse(tripResponse, toRoutePlanResponse(routePlan), List.of());
+        TripDriverResponse driver = toDriver(
+                participantDirectory.findByIds(List.of(assignment.driverId())).get(assignment.driverId()));
+        return new TripDetailsResponse(tripResponse, toRoutePlanResponse(routePlan, driver), List.of());
     }
 
     private void verifyReadAccess(UUID tripId, RouteAssignmentSummary assignment) {
@@ -112,7 +137,11 @@ class TripQueryService {
         }
     }
 
-    private static TripRoutePlanResponse toRoutePlanResponse(RoutePlanSummary summary) {
+    private static TripDriverResponse toDriver(ParticipantSummary driver) {
+        return driver == null ? null : new TripDriverResponse(driver.id().value(), driver.displayName());
+    }
+
+    private static TripRoutePlanResponse toRoutePlanResponse(RoutePlanSummary summary, TripDriverResponse driver) {
         List<TripRoutePointResponse> points = summary.points().stream()
                 .map(point -> new TripRoutePointResponse(
                         point.id(),
@@ -121,7 +150,8 @@ class TripQueryService {
                         point.name(),
                         new TripGeoPointResponse(point.latitude(), point.longitude()),
                         point.stopType(),
-                        point.plannedDurationSeconds()))
+                        point.plannedDurationSeconds(),
+                        point.plannedArrivalAt()))
                 .toList();
         return new TripRoutePlanResponse(
                 summary.id(),
@@ -133,6 +163,7 @@ class TripQueryService {
                 summary.plannedEndAt(),
                 summary.createdAt(),
                 summary.updatedAt(),
-                points);
+                points,
+                driver);
     }
 }

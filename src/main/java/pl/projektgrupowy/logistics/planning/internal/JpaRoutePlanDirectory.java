@@ -1,9 +1,11 @@
 package pl.projektgrupowy.logistics.planning.internal;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.planning.RouteId;
@@ -35,5 +37,18 @@ class JpaRoutePlanDirectory implements RoutePlanDirectory {
             List<RouteStopEntity> orderedStops = orderedStopsByPlanId.getOrDefault(entity.getId(), List.of());
             return RoutePlanResponseMapper.toSummary(entity, orderedStops);
         });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<RouteId, RoutePlanSummary> findByIds(Collection<RouteId> routeIds) {
+        List<RoutePlanEntity> plans = routePlanRepository.findAllById(
+                routeIds.stream().map(RouteId::value).toList());
+        Map<UUID, List<RouteStopEntity>> stops = RoutePlanResponseMapper.loadOrderedStopsByPlanId(
+                plans.stream().map(RoutePlanEntity::getId).toList(), routeStepRepository, routeStopRepository);
+        return plans.stream()
+                .collect(Collectors.toMap(
+                        plan -> new RouteId(plan.getId()),
+                        plan -> RoutePlanResponseMapper.toSummary(plan, stops.getOrDefault(plan.getId(), List.of()))));
     }
 }

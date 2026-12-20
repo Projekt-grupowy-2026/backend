@@ -2,6 +2,7 @@ package pl.projektgrupowy.logistics.tracking.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
+import pl.projektgrupowy.logistics.access.ParticipantSummary;
 import pl.projektgrupowy.logistics.planning.RouteAssignmentDirectory;
 import pl.projektgrupowy.logistics.planning.RouteAssignmentSummary;
 import pl.projektgrupowy.logistics.planning.RouteId;
@@ -91,6 +93,13 @@ class TripQueryServiceTest {
                             assignment2Id,
                             activeAssignment(assignment2Id, route2Id, driverId)));
 
+            when(routePlanDirectory.findByIds(anyCollection()))
+                    .thenReturn(Map.of(
+                            new RouteId(route1Id), sampleRoutePlan(route1Id),
+                            new RouteId(route2Id), sampleRoutePlan(route2Id)));
+            when(participantDirectory.findByIds(List.of(new ParticipantId(driverId))))
+                    .thenReturn(Map.of(new ParticipantId(driverId), driver(driverId)));
+
             // when
             TripListResponse response = service.listTrips(null);
 
@@ -105,10 +114,21 @@ class TripQueryServiceTest {
                             STARTED_AT,
                             null,
                             null,
-                            null));
+                            null,
+                            driverResponse(driverId),
+                            routeSummary(route1Id)));
             assertThat(response.items().get(1))
                     .isEqualTo(new TripMonitoringItemResponse(
-                            trip2Id, assignment2Id, route2Id, TripExecutionStatus.PLANNED, null, null, null, null));
+                            trip2Id,
+                            assignment2Id,
+                            route2Id,
+                            TripExecutionStatus.PLANNED,
+                            null,
+                            null,
+                            null,
+                            null,
+                            driverResponse(driverId),
+                            routeSummary(route2Id)));
             verify(routeAssignmentDirectory).findByIds(List.of(assignment1Id, assignment2Id));
         }
 
@@ -127,6 +147,11 @@ class TripQueryServiceTest {
             when(routeAssignmentDirectory.findByIds(List.of(assignmentId)))
                     .thenReturn(Map.of(assignmentId, activeAssignment(assignmentId, routeId, driverId)));
 
+            when(routePlanDirectory.findByIds(anyCollection()))
+                    .thenReturn(Map.of(new RouteId(routeId), sampleRoutePlan(routeId)));
+            when(participantDirectory.findByIds(List.of(new ParticipantId(driverId))))
+                    .thenReturn(Map.of(new ParticipantId(driverId), driver(driverId)));
+
             // when
             TripListResponse response = service.listTrips(TripExecutionStatus.COMPLETED);
 
@@ -140,7 +165,9 @@ class TripQueryServiceTest {
                             STARTED_AT,
                             COMPLETED_AT,
                             null,
-                            null));
+                            null,
+                            driverResponse(driverId),
+                            routeSummary(routeId)));
         }
 
         @Test
@@ -188,7 +215,6 @@ class TripQueryServiceTest {
             assertThat(response.route().id()).isEqualTo(routeId);
             assertThat(response.route().points()).hasSize(3);
             assertThat(response.steps()).isEmpty();
-            verifyNoInteractions(participantDirectory);
         }
 
         @Test
@@ -300,6 +326,19 @@ class TripQueryServiceTest {
         }
     }
 
+    private static ParticipantSummary driver(UUID driverId) {
+        return new ParticipantSummary(new ParticipantId(driverId), "Driver A");
+    }
+
+    private static TripDriverResponse driverResponse(UUID driverId) {
+        return new TripDriverResponse(driverId, "Driver A");
+    }
+
+    private static TripRouteSummaryResponse routeSummary(UUID routeId) {
+        return new TripRouteSummaryResponse(
+                routeId, "Gdansk-Warsaw delivery", "Gdansk depot", "Warsaw warehouse", STARTED_AT);
+    }
+
     private static RouteAssignmentSummary activeAssignment(UUID assignmentId, UUID routeId, UUID driverId) {
         return new RouteAssignmentSummary(
                 assignmentId, new RouteId(routeId), new ParticipantId(driverId), CREATED_AT, null);
@@ -318,10 +357,18 @@ class TripQueryServiceTest {
                 CREATED_AT,
                 List.of(
                         new RoutePointSummary(
-                                UUID.randomUUID(), 1, "START", "Gdansk depot", 54.352, 18.6466, null, null),
+                                UUID.randomUUID(), 1, "START", "Gdansk depot", 54.352, 18.6466, null, null, null),
                         new RoutePointSummary(
-                                UUID.randomUUID(), 2, "STOP", "Lodz warehouse", 51.7592, 19.455, "UNLOADING", 1800),
+                                UUID.randomUUID(),
+                                2,
+                                "STOP",
+                                "Lodz warehouse",
+                                51.7592,
+                                19.455,
+                                "UNLOADING",
+                                1800,
+                                null),
                         new RoutePointSummary(
-                                UUID.randomUUID(), 3, "END", "Warsaw warehouse", 52.2297, 21.0122, null, null)));
+                                UUID.randomUUID(), 3, "END", "Warsaw warehouse", 52.2297, 21.0122, null, null, null)));
     }
 }

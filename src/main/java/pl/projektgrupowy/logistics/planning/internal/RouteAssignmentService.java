@@ -115,12 +115,17 @@ class RouteAssignmentService {
                 .map(lookup -> lookup.findTripIdsByAssignmentIds(assignmentIds))
                 .orElse(Map.of());
 
+        RouteDriverResponse driver = Optional.ofNullable(
+                        participantDirectory.findByIds(List.of(driverId.get())).get(driverId.get()))
+                .map(RoutePlanResponseMapper::toDriver)
+                .orElse(null);
+
         List<DriverAssignedRouteItem> items = new ArrayList<>(assignments.size());
         for (RouteAssignmentEntity assignment : assignments) {
             RoutePlanEntity plan = plansById.get(assignment.getRoutePlanId());
             if (plan != null) {
                 RoutePlanResponse routeResponse = RoutePlanResponseMapper.toResponse(
-                        plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of()));
+                        plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of()), driver);
                 UUID tripId = tripIdsByAssignmentId.get(assignment.getId());
                 items.add(new DriverAssignedRouteItem(tripId, assignment.getId(), routeResponse));
             }

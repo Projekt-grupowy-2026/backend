@@ -14,4 +14,5 @@ record RoutePlanResponse(
         Instant plannedEndAt,
         Instant createdAt,
         Instant updatedAt,
-        List<RoutePointResponse> points) {}
+        List<RoutePointResponse> points,
+        RouteDriverResponse driver) {}

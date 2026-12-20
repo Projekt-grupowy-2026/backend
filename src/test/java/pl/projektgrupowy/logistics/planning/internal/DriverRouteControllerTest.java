@@ -71,6 +71,7 @@ class DriverRouteControllerTest {
                                 "Gdansk depot",
                                 new GeoPointDto(54.352, 18.6466),
                                 null,
+                                null,
                                 null),
                         new RoutePointResponse(
                                 UUID.fromString("c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3"),
@@ -79,7 +80,9 @@ class DriverRouteControllerTest {
                                 "Warsaw warehouse",
                                 new GeoPointDto(52.2297, 21.0122),
                                 null,
-                                null)));
+                                null,
+                                null)),
+                null);
         when(routeAssignmentService.listForCurrentDriver())
                 .thenReturn(new DriverAssignedRoutesResponse(
                         List.of(new DriverAssignedRouteItem(null, assignmentId, route))));

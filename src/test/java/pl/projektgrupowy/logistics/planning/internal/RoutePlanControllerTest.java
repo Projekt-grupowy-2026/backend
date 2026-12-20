@@ -81,6 +81,7 @@ class RoutePlanControllerTest {
                                 "Gdansk depot",
                                 new GeoPointDto(54.352, 18.6466),
                                 null,
+                                null,
                                 null),
                         new RoutePointResponse(
                                 UUID.fromString("b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2"),
@@ -89,7 +90,8 @@ class RoutePlanControllerTest {
                                 "Lodz warehouse",
                                 new GeoPointDto(51.7592, 19.455),
                                 StopType.UNLOADING,
-                                1800),
+                                1800,
+                                null),
                         new RoutePointResponse(
                                 UUID.fromString("c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3"),
                                 3,
@@ -97,7 +99,9 @@ class RoutePlanControllerTest {
                                 "Warsaw warehouse",
                                 new GeoPointDto(52.2297, 21.0122),
                                 null,
-                                null)));
+                                null,
+                                null)),
+                null);
     }
 
     @Nested

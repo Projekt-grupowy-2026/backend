@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.projektgrupowy.logistics.access.AuthenticatedParticipant;
 import pl.projektgrupowy.logistics.access.CurrentParticipant;
+import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantResolver;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
@@ -50,6 +51,9 @@ class RoutePlanServiceTest {
     @Mock
     private ParticipantResolver participantResolver;
 
+    @Mock
+    private ParticipantDirectory participantDirectory;
+
     private RoutePlanService service;
 
     @BeforeEach
@@ -62,6 +66,7 @@ class RoutePlanServiceTest {
                 routeAssignmentRepository,
                 currentParticipant,
                 participantResolver,
+                participantDirectory,
                 FIXED_CLOCK);
     }
 

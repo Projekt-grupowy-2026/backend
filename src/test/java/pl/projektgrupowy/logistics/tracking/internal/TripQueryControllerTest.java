@@ -83,6 +83,8 @@ class TripQueryControllerTest {
                             Instant.parse("2026-12-10T08:30:00Z"),
                             null,
                             null,
+                            null,
+                            null,
                             null))));
 
             // when
@@ -113,7 +115,7 @@ class TripQueryControllerTest {
             // given
             when(tripQueryService.listTrips(status))
                     .thenReturn(new TripListResponse(List.of(new TripMonitoringItemResponse(
-                            TRIP_ID, ASSIGNMENT_ID, ROUTE_ID, status, null, null, null, null))));
+                            TRIP_ID, ASSIGNMENT_ID, ROUTE_ID, status, null, null, null, null, null, null))));
 
             // when
             var result = mvc.get()
@@ -284,6 +286,7 @@ class TripQueryControllerTest {
                                         "Gdansk depot",
                                         new TripGeoPointResponse(54.352, 18.6466),
                                         null,
+                                        null,
                                         null),
                                 new TripRoutePointResponse(
                                         STOP_POINT_ID,
@@ -292,7 +295,8 @@ class TripQueryControllerTest {
                                         "Lodz warehouse",
                                         new TripGeoPointResponse(51.7592, 19.455),
                                         "UNLOADING",
-                                        1800),
+                                        1800,
+                                        null),
                                 new TripRoutePointResponse(
                                         END_POINT_ID,
                                         3,
@@ -300,7 +304,9 @@ class TripQueryControllerTest {
                                         "Warsaw warehouse",
                                         new TripGeoPointResponse(52.2297, 21.0122),
                                         null,
-                                        null))),
+                                        null,
+                                        null)),
+                        null),
                 List.of());
     }
 }

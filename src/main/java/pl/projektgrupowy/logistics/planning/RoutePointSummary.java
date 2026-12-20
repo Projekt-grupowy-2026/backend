@@ -1,5 +1,6 @@
 package pl.projektgrupowy.logistics.planning;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -11,7 +12,8 @@ public record RoutePointSummary(
         double latitude,
         double longitude,
         String stopType,
-        Integer plannedDurationSeconds) {
+        Integer plannedDurationSeconds,
+        Instant plannedArrivalAt) {
 
     public RoutePointSummary {
         Objects.requireNonNull(id, "id must not be null");

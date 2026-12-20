@@ -73,6 +73,25 @@ class TripStatusIntegrationTest {
                 .extractingPath("$.items.length()")
                 .isEqualTo(0);
 
+        assertThat(mvc.get()
+                        .uri("/api/v1/routes/{routeId}", routeA)
+                        .with(keycloakJwt("dispatcher-sub-1", "dispatcher")))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.driver.displayName")
+                .isEqualTo("Driver A");
+        assertThat(mvc.get().uri("/api/v1/routes").with(keycloakJwt("dispatcher-sub-1", "dispatcher")))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items[*].driver.displayName")
+                .asArray()
+                .containsExactlyInAnyOrder("Driver A", "Driver B");
+        assertThat(mvc.get().uri("/api/v1/driver/routes").with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items[0].route.driver.displayName")
+                .isEqualTo("Driver A");
+
         // when: driver A starts trip A
         assertThat(mvc.post().uri("/api/v1/trips/{tripId}/start", tripA).with(keycloakJwt("driver-sub-a", "driver")))
                 .hasStatusOk();
@@ -97,12 +116,19 @@ class TripStatusIntegrationTest {
                       "status": "IN_PROGRESS",
                       "completedAt": null,
                       "lastPosition": null,
-                      "eta": null
+                      "eta": null,
+                      "driver": { "id": "%s", "displayName": "Driver A" },
+                      "route": {
+                        "id": "%s",
+                        "name": "Gdansk-Warsaw delivery",
+                        "startPointName": "Gdansk depot",
+                        "endPointName": "Warsaw warehouse"
+                      }
                     }
                   ]
                 }
                 """.formatted(
-                        tripA, assignmentA, routeA));
+                        tripA, assignmentA, routeA, driverA.value(), routeA));
         assertThat(inProgressAfterStart)
                 .bodyJson()
                 .extractingPath("$.items[0].startedAt")
@@ -140,6 +166,7 @@ class TripStatusIntegrationTest {
                     "status": "ASSIGNED",
                     "startPointName": "Gdansk depot",
                     "endPointName": "Warsaw warehouse",
+                    "driver": { "id": "%s", "displayName": "Driver A" },
                     "points": [
                       {
                         "sequence": 1,
@@ -165,7 +192,7 @@ class TripStatusIntegrationTest {
                   },
                   "steps": []
                 }
-                """.formatted(tripA, assignmentA, routeA, routeA);
+                """.formatted(tripA, assignmentA, routeA, routeA, driverA.value());
 
         assertThat(dispatcherDetails).hasStatusOk().bodyJson().isLenientlyEqualTo(expectedInProgressDetails);
         assertThat(dispatcherDetails)

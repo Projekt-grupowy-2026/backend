@@ -1,6 +1,7 @@
 package pl.projektgrupowy.logistics.tracking.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.UUID;
 
 record TripRoutePointResponse(
@@ -10,4 +11,5 @@ record TripRoutePointResponse(
         String name,
         TripGeoPointResponse location,
         @JsonInclude(JsonInclude.Include.NON_NULL) String stopType,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Integer plannedDurationSeconds) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer plannedDurationSeconds,
+        Instant plannedArrivalAt) {}
