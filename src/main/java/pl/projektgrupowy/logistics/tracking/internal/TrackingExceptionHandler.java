@@ -6,9 +6,12 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import pl.projektgrupowy.logistics.tracking.internal.InvalidLocationException.FieldValidationError;
 
 @RestControllerAdvice(basePackageClasses = TripLifecycleController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -45,6 +48,28 @@ class TrackingExceptionHandler {
         problem.setTitle("Invalid Parameter");
         problem.setProperty("code", "INVALID_PARAMETER");
         problem.setProperty("errors", List.of(Map.of("field", ex.getName(), "message", "Invalid parameter format")));
+        return problem;
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ProblemDetail handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+        List<FieldValidationError> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> new FieldValidationError(
+                        error.getField(), error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid"))
+                .toList();
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed");
+        problem.setTitle("Validation Error");
+        problem.setProperty("code", "VALIDATION_ERROR");
+        problem.setProperty("errors", errors);
+        return problem;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException ex) {
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed JSON request payload");
+        problem.setTitle("Malformed Request");
+        problem.setProperty("code", "MALFORMED_REQUEST");
         return problem;
     }
 }

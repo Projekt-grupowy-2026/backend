@@ -1097,6 +1097,7 @@ components:
         speedKmh:
           type: number
           minimum: 0
+          maximum: 999999.99
         sharingState:
           $ref: '#/components/schemas/SharingState'
     LocationSample:
@@ -1119,6 +1120,7 @@ components:
         speedKmh:
           type: number
           minimum: 0
+          maximum: 999999.99
         sharingState:
           $ref: '#/components/schemas/SharingState'
     TripEta:
