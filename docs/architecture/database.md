@@ -13,7 +13,7 @@ Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0
 
 ### Migracje
 
-- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V5` obejmują `event_publication`, `participant`, `planning` oraz `tracking`).
+- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V6` obejmują `event_publication`, `participant`, `planning` oraz `tracking`).
 - Nazwy migracji mają format `V{version}__{module}_{description}.sql`, np. `V1__access_initial_schema.sql`.
 - Migracje są dopisywane, a nie edytowane po zastosowaniu we współdzielonym środowisku.
 - Hibernate używa `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
@@ -165,12 +165,12 @@ Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już r
 | `id` | `UUID` | PK |
 | `trip_execution_id` | `UUID` | NOT NULL, FK do `trip_execution(id)` ON DELETE CASCADE |
 | `position` | `GEOGRAPHY(POINT, 4326)` | NOT NULL |
-| `speed_kmh` | `NUMERIC` | NOT NULL, CHECK >= 0 |
+| `speed_kmh` | `NUMERIC(8, 2)` | NOT NULL, CHECK >= 0 |
 | `sharing_state` | `TEXT` | NOT NULL, CHECK: `ENABLED` lub `DISABLED`; stan udostępniania lokalizacji przekazany przez klienta w próbce |
 | `recorded_at` | `TIMESTAMPTZ` | NOT NULL; czas pomiaru urządzenia |
 | `received_at` | `TIMESTAMPTZ` | NOT NULL, domyślnie `CURRENT_TIMESTAMP` |
 
-Indeksy: GiST na `position`; B-tree na `(trip_execution_id, recorded_at DESC)`.
+Indeksy: GiST na `position`; B-tree na `(trip_execution_id, recorded_at DESC, received_at DESC, id DESC)`.
 
 Stan udostępniania (`sharing_state`) jest zapisywany razem z każdą próbką i zwracany w obiekcie lokalizacji przez API; dyspozytor widzi stan z ostatniej próbki.
 
