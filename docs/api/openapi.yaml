@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Logistics Backend MVP API
-  version: 1.4.0
+  version: 1.5.0
   summary: REST contract for dispatcher and driver MVP workflows.
   description: 'Draft contract for the logistics backend MVP. It is aligned with ADRs 0002–0004. The ADRs
     and this contract must be reviewed by the backend, frontend, and mobile teams before being treated
@@ -565,6 +565,8 @@ paths:
                 status: IN_PROGRESS
                 startedAt: '2026-12-10T08:31:00Z'
                 completedAt: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -600,6 +602,8 @@ paths:
                 status: COMPLETED
                 startedAt: '2026-12-10T08:31:00Z'
                 completedAt: '2026-12-10T14:20:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1308,12 +1312,22 @@ components:
     TripStepDetails:
       type: object
       required:
+      - sequence
+      - stepType
       - point
       - execution
       - plannedStartAt
       - plannedEndAt
       - eta
       properties:
+        sequence:
+          type: integer
+          minimum: 1
+        stepType:
+          type: string
+          enum:
+          - SEGMENT
+          - STOP
         point:
           $ref: '#/components/schemas/RoutePoint'
         execution:

@@ -1,10 +1,13 @@
 package pl.projektgrupowy.logistics.tracking.internal;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.access.AuthenticatedParticipant;
@@ -18,11 +21,13 @@ import pl.projektgrupowy.logistics.planning.RouteAssignmentSummary;
 import pl.projektgrupowy.logistics.planning.RouteId;
 import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
 import pl.projektgrupowy.logistics.planning.RoutePlanSummary;
+import pl.projektgrupowy.logistics.planning.RouteStepSummary;
 
 @Service
 class TripQueryService {
 
     private final TripExecutionRepository tripExecutionRepository;
+    private final TripStepExecutionRepository tripStepExecutionRepository;
     private final RouteAssignmentDirectory routeAssignmentDirectory;
     private final RoutePlanDirectory routePlanDirectory;
     private final CurrentParticipant currentParticipant;
@@ -30,11 +35,13 @@ class TripQueryService {
 
     TripQueryService(
             TripExecutionRepository tripExecutionRepository,
+            TripStepExecutionRepository tripStepExecutionRepository,
             RouteAssignmentDirectory routeAssignmentDirectory,
             RoutePlanDirectory routePlanDirectory,
             CurrentParticipant currentParticipant,
             ParticipantDirectory participantDirectory) {
         this.tripExecutionRepository = tripExecutionRepository;
+        this.tripStepExecutionRepository = tripStepExecutionRepository;
         this.routeAssignmentDirectory = routeAssignmentDirectory;
         this.routePlanDirectory = routePlanDirectory;
         this.currentParticipant = currentParticipant;
@@ -120,10 +127,17 @@ class TripQueryService {
                 trip.getStartedAt(),
                 trip.getCompletedAt());
 
-        // TODO(#16): populate step executions once trip_step_execution tracking is implemented.
         TripDriverResponse driver = toDriver(
                 participantDirectory.findByIds(List.of(assignment.driverId())).get(assignment.driverId()));
-        return new TripDetailsResponse(tripResponse, toRoutePlanResponse(routePlan, driver), List.of());
+        TripRoutePlanResponse routePlanResponse = toRoutePlanResponse(routePlan, driver);
+
+        List<RouteStepSummary> orderedSteps = routePlanDirectory.findStepsByRouteId(assignment.routeId());
+        Map<UUID, TripStepExecutionEntity> executionsByStepId =
+                tripStepExecutionRepository.findByTripExecutionId(tripId).stream()
+                        .collect(Collectors.toMap(TripStepExecutionEntity::getRouteStepId, Function.identity()));
+
+        List<TripStepDetailsResponse> stepDetails = toStepDetails(orderedSteps, executionsByStepId, routePlanResponse);
+        return new TripDetailsResponse(tripResponse, routePlanResponse, stepDetails);
     }
 
     private void verifyReadAccess(UUID tripId, RouteAssignmentSummary assignment) {
@@ -135,6 +149,63 @@ class TripQueryService {
         if (callerId.isEmpty() || !callerId.get().equals(assignment.driverId())) {
             throw new TripExecutionAccessDeniedException(tripId);
         }
+    }
+
+    private static List<TripStepDetailsResponse> toStepDetails(
+            List<RouteStepSummary> orderedSteps,
+            Map<UUID, TripStepExecutionEntity> executionsByStepId,
+            TripRoutePlanResponse routePlan) {
+        if (orderedSteps.isEmpty()) {
+            return List.of();
+        }
+        List<TripRoutePointResponse> points = routePlan.points();
+        Map<UUID, TripRoutePointResponse> pointsById =
+                points.stream().collect(Collectors.toMap(TripRoutePointResponse::id, Function.identity()));
+
+        List<TripStepDetailsResponse> result = new ArrayList<>(orderedSteps.size());
+        int nextDestinationPointIndex = points.size() > 1 ? 1 : 0;
+
+        for (RouteStepSummary step : orderedSteps) {
+            TripRoutePointResponse point;
+            Instant plannedEndAt;
+
+            if ("STOP".equals(step.stepType())) {
+                point = pointsById.get(step.stepId());
+                if (point == null && !points.isEmpty()) {
+                    point = points.get(Math.min(nextDestinationPointIndex, points.size() - 1));
+                }
+                if (nextDestinationPointIndex < points.size() - 1) {
+                    nextDestinationPointIndex++;
+                }
+                plannedEndAt = step.plannedStartAt() != null && step.plannedDurationSeconds() != null
+                        ? step.plannedStartAt().plusSeconds(step.plannedDurationSeconds())
+                        : step.plannedArrivalAt();
+            } else {
+                point = points.isEmpty() ? null : points.get(Math.min(nextDestinationPointIndex, points.size() - 1));
+                plannedEndAt = step.plannedArrivalAt();
+            }
+
+            if (point == null) {
+                throw new IllegalStateException("Missing route point for step " + step.stepId());
+            }
+
+            TripStepExecutionEntity execution = executionsByStepId.get(step.stepId());
+            if (execution == null) {
+                throw new IllegalStateException("Missing step execution for trip step " + step.stepId());
+            }
+            TripStepExecutionResponse executionResponse = TripStepExecutionResponse.from(execution);
+
+            // TODO(#17): populate eta once ETA lookup SPI is exposed.
+            result.add(new TripStepDetailsResponse(
+                    step.sequenceNo(),
+                    step.stepType(),
+                    point,
+                    executionResponse,
+                    step.plannedStartAt(),
+                    plannedEndAt,
+                    null));
+        }
+        return List.copyOf(result);
     }
 
     private static TripDriverResponse toDriver(ParticipantSummary driver) {

@@ -1,19 +1,29 @@
 package pl.projektgrupowy.logistics.tracking.internal;
 
+import java.util.List;
 import java.util.UUID;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.planning.RouteAssigned;
+import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
+import pl.projektgrupowy.logistics.planning.RouteStepSummary;
 
 @Component
 class RouteAssignedListener {
 
     private final TripExecutionRepository tripExecutionRepository;
+    private final TripStepExecutionRepository tripStepExecutionRepository;
+    private final RoutePlanDirectory routePlanDirectory;
 
-    RouteAssignedListener(TripExecutionRepository tripExecutionRepository) {
+    RouteAssignedListener(
+            TripExecutionRepository tripExecutionRepository,
+            TripStepExecutionRepository tripStepExecutionRepository,
+            RoutePlanDirectory routePlanDirectory) {
         this.tripExecutionRepository = tripExecutionRepository;
+        this.tripStepExecutionRepository = tripStepExecutionRepository;
+        this.routePlanDirectory = routePlanDirectory;
     }
 
     @EventListener
@@ -25,6 +35,15 @@ class RouteAssignedListener {
         }
         TripExecutionEntity trip = new TripExecutionEntity(
                 UUID.randomUUID(), event.assignmentId(), TripExecutionStatus.PLANNED, null, null, event.assignedAt());
-        tripExecutionRepository.save(trip);
+        tripExecutionRepository.saveAndFlush(trip);
+
+        List<RouteStepSummary> steps = routePlanDirectory.findStepsByRouteId(event.routeId());
+        if (!steps.isEmpty()) {
+            List<TripStepExecutionEntity> stepExecutions = steps.stream()
+                    .map(step -> new TripStepExecutionEntity(
+                            UUID.randomUUID(), trip.getId(), step.stepId(), TripExecutionStatus.PLANNED, null, null))
+                    .toList();
+            tripStepExecutionRepository.saveAll(stepExecutions);
+        }
     }
 }

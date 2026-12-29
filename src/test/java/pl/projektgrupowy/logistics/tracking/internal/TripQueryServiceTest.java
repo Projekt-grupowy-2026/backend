@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import pl.projektgrupowy.logistics.planning.RouteId;
 import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
 import pl.projektgrupowy.logistics.planning.RoutePlanSummary;
 import pl.projektgrupowy.logistics.planning.RoutePointSummary;
+import pl.projektgrupowy.logistics.planning.RouteStepSummary;
 
 @ExtendWith(MockitoExtension.class)
 class TripQueryServiceTest {
@@ -38,9 +40,15 @@ class TripQueryServiceTest {
     private static final Instant CREATED_AT = Instant.parse("2026-12-10T08:00:00Z");
     private static final Instant STARTED_AT = Instant.parse("2026-12-10T08:30:00Z");
     private static final Instant COMPLETED_AT = Instant.parse("2026-12-10T14:25:00Z");
+    private static final UUID SEGMENT_1_STEP_ID = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    private static final UUID STOP_STEP_ID = UUID.fromString("22222222-2222-4222-8222-222222222222");
+    private static final UUID SEGMENT_2_STEP_ID = UUID.fromString("33333333-3333-4333-8333-333333333333");
 
     @Mock
     private TripExecutionRepository tripExecutionRepository;
+
+    @Mock
+    private TripStepExecutionRepository tripStepExecutionRepository;
 
     @Mock
     private RouteAssignmentDirectory routeAssignmentDirectory;
@@ -60,6 +68,7 @@ class TripQueryServiceTest {
     void setUp() {
         service = new TripQueryService(
                 tripExecutionRepository,
+                tripStepExecutionRepository,
                 routeAssignmentDirectory,
                 routePlanDirectory,
                 currentParticipant,
@@ -204,6 +213,8 @@ class TripQueryServiceTest {
             when(currentParticipant.get())
                     .thenReturn(new AuthenticatedParticipant("dispatcher-1", Set.of(ParticipantRole.DISPATCHER)));
             when(routePlanDirectory.findById(new RouteId(routeId))).thenReturn(Optional.of(sampleRoutePlan(routeId)));
+            when(routePlanDirectory.findStepsByRouteId(new RouteId(routeId))).thenReturn(sampleSteps());
+            when(tripStepExecutionRepository.findByTripExecutionId(tripId)).thenReturn(sampleStepExecutions(tripId));
 
             // when
             TripDetailsResponse response = service.getTrip(tripId);
@@ -214,7 +225,17 @@ class TripQueryServiceTest {
                             tripId, assignmentId, routeId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null));
             assertThat(response.route().id()).isEqualTo(routeId);
             assertThat(response.route().points()).hasSize(3);
-            assertThat(response.steps()).isEmpty();
+            assertThat(response.steps()).hasSize(3);
+            assertThat(response.steps())
+                    .extracting(
+                            TripStepDetailsResponse::sequence,
+                            TripStepDetailsResponse::stepType,
+                            step -> step.execution().status(),
+                            step -> step.point().pointType())
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(1, "SEGMENT", TripExecutionStatus.COMPLETED, "STOP"),
+                            org.assertj.core.groups.Tuple.tuple(2, "STOP", TripExecutionStatus.IN_PROGRESS, "STOP"),
+                            org.assertj.core.groups.Tuple.tuple(3, "SEGMENT", TripExecutionStatus.PLANNED, "END"));
         }
 
         @Test
@@ -235,6 +256,8 @@ class TripQueryServiceTest {
             when(participantDirectory.findIdByKeycloakSubject("driver-1"))
                     .thenReturn(Optional.of(new ParticipantId(driverId)));
             when(routePlanDirectory.findById(new RouteId(routeId))).thenReturn(Optional.of(sampleRoutePlan(routeId)));
+            when(routePlanDirectory.findStepsByRouteId(new RouteId(routeId))).thenReturn(sampleSteps());
+            when(tripStepExecutionRepository.findByTripExecutionId(tripId)).thenReturn(sampleStepExecutions(tripId));
 
             // when
             TripDetailsResponse response = service.getTrip(tripId);
@@ -243,7 +266,9 @@ class TripQueryServiceTest {
             assertThat(response.trip().id()).isEqualTo(tripId);
             assertThat(response.trip().status()).isEqualTo(TripExecutionStatus.PLANNED);
             assertThat(response.route().name()).isEqualTo("Gdansk-Warsaw delivery");
-            assertThat(response.steps()).isEmpty();
+            assertThat(response.steps()).hasSize(3);
+            assertThat(response.steps().get(1).plannedStartAt()).isEqualTo(Instant.parse("2026-12-10T11:30:00Z"));
+            assertThat(response.steps().get(1).plannedEndAt()).isEqualTo(Instant.parse("2026-12-10T12:00:00Z"));
         }
 
         @Test
@@ -359,7 +384,7 @@ class TripQueryServiceTest {
                         new RoutePointSummary(
                                 UUID.randomUUID(), 1, "START", "Gdansk depot", 54.352, 18.6466, null, null, null),
                         new RoutePointSummary(
-                                UUID.randomUUID(),
+                                STOP_STEP_ID,
                                 2,
                                 "STOP",
                                 "Lodz warehouse",
@@ -367,8 +392,82 @@ class TripQueryServiceTest {
                                 19.455,
                                 "UNLOADING",
                                 1800,
-                                null),
+                                Instant.parse("2026-12-10T11:30:00Z")),
                         new RoutePointSummary(
-                                UUID.randomUUID(), 3, "END", "Warsaw warehouse", 52.2297, 21.0122, null, null, null)));
+                                UUID.randomUUID(),
+                                3,
+                                "END",
+                                "Warsaw warehouse",
+                                52.2297,
+                                21.0122,
+                                null,
+                                null,
+                                COMPLETED_AT)));
+    }
+
+    private static List<RouteStepSummary> sampleSteps() {
+        return List.of(
+                new RouteStepSummary(
+                        SEGMENT_1_STEP_ID,
+                        1,
+                        "SEGMENT",
+                        new BigDecimal("295000.00"),
+                        10800,
+                        STARTED_AT,
+                        Instant.parse("2026-12-10T11:30:00Z"),
+                        null,
+                        null,
+                        54.352,
+                        18.6466,
+                        51.7592,
+                        19.455),
+                new RouteStepSummary(
+                        STOP_STEP_ID,
+                        2,
+                        "STOP",
+                        null,
+                        1800,
+                        Instant.parse("2026-12-10T11:30:00Z"),
+                        Instant.parse("2026-12-10T11:30:00Z"),
+                        "Lodz warehouse",
+                        "UNLOADING",
+                        51.7592,
+                        19.455,
+                        51.7592,
+                        19.455),
+                new RouteStepSummary(
+                        SEGMENT_2_STEP_ID,
+                        3,
+                        "SEGMENT",
+                        new BigDecimal("120000.00"),
+                        8700,
+                        Instant.parse("2026-12-10T12:00:00Z"),
+                        COMPLETED_AT,
+                        null,
+                        null,
+                        51.7592,
+                        19.455,
+                        52.2297,
+                        21.0122));
+    }
+
+    private static List<TripStepExecutionEntity> sampleStepExecutions(UUID tripId) {
+        return List.of(
+                new TripStepExecutionEntity(
+                        UUID.randomUUID(),
+                        tripId,
+                        SEGMENT_1_STEP_ID,
+                        TripExecutionStatus.COMPLETED,
+                        STARTED_AT,
+                        Instant.parse("2026-12-10T11:30:00Z")),
+                new TripStepExecutionEntity(
+                        UUID.randomUUID(),
+                        tripId,
+                        STOP_STEP_ID,
+                        TripExecutionStatus.IN_PROGRESS,
+                        Instant.parse("2026-12-10T11:30:00Z"),
+                        null),
+                new TripStepExecutionEntity(
+                        UUID.randomUUID(), tripId, SEGMENT_2_STEP_ID, TripExecutionStatus.PLANNED, null, null));
     }
 }

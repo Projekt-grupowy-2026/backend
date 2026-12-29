@@ -132,7 +132,37 @@ class TripLifecycleIntegrationTest {
                         }
                         """);
 
-        // when: driver finishes the trip
+        // when: driver tries to finish the trip before completing its steps
+        var finishWithIncompleteStep =
+                mvc.post().uri("/api/v1/trips/{tripId}/finish", tripId).with(keycloakJwt("driver-sub-a", "driver"));
+
+        // then: 409 Conflict
+        assertThat(finishWithIncompleteStep)
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "status": 409,
+                          "code": "TRIP_CONFLICT"
+                        }
+                        """);
+
+        // when: driver completes the route step and finishes the trip
+        UUID stepId = jdbcClient
+                .sql("SELECT route_step_id FROM trip_step_execution WHERE trip_execution_id = :tripId")
+                .param("tripId", tripId)
+                .query(UUID.class)
+                .single();
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripId, stepId)
+                        .with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripId, stepId)
+                        .with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+
         var finishResult = mvc.post()
                 .uri("/api/v1/trips/{tripId}/finish", tripId)
                 .with(keycloakJwt("driver-sub-a", "driver"))
@@ -245,7 +275,21 @@ class TripLifecycleIntegrationTest {
         // then: 409 Conflict
         assertThat(startRevoked).hasStatus(HttpStatus.CONFLICT);
 
-        // when: driver A finishes the already IN_PROGRESS trip despite assignment revocation
+        // when: driver A completes the step and finishes the already IN_PROGRESS trip despite assignment revocation
+        UUID inProgressStepId = jdbcClient
+                .sql("SELECT route_step_id FROM trip_step_execution WHERE trip_execution_id = :tripId")
+                .param("tripId", inProgressTripId)
+                .query(UUID.class)
+                .single();
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", inProgressTripId, inProgressStepId)
+                        .with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", inProgressTripId, inProgressStepId)
+                        .with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+
         var finishRevokedInProgress = mvc.post()
                 .uri("/api/v1/trips/{tripId}/finish", inProgressTripId)
                 .with(keycloakJwt("driver-sub-a", "driver"));

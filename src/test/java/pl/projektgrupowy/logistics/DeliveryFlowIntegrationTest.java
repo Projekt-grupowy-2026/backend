@@ -104,7 +104,7 @@ class DeliveryFlowIntegrationTest {
                 .asString()
                 .actual();
 
-        // when: driver1 starts and finishes the trip
+        // when: driver1 starts the trip, completes its step, and finishes the trip
         var startResult = mvc.post()
                 .uri("/api/v1/trips/{tripId}/start", tripId)
                 .with(driverJwt)
@@ -114,6 +114,32 @@ class DeliveryFlowIntegrationTest {
                 .bodyJson()
                 .extractingPath("$.status")
                 .isEqualTo("IN_PROGRESS");
+
+        var detailsResult =
+                mvc.get().uri("/api/v1/trips/{tripId}", tripId).with(driverJwt).exchange();
+        assertThat(detailsResult).hasStatusOk();
+        String stepId = assertThat(detailsResult)
+                .bodyJson()
+                .extractingPath("$.steps[0].execution.stepId")
+                .asString()
+                .actual();
+
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripId, stepId)
+                        .with(driverJwt)
+                        .exchange())
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.status")
+                .isEqualTo("IN_PROGRESS");
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripId, stepId)
+                        .with(driverJwt)
+                        .exchange())
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.status")
+                .isEqualTo("COMPLETED");
 
         var finishResult = mvc.post()
                 .uri("/api/v1/trips/{tripId}/finish", tripId)

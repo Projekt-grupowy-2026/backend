@@ -150,8 +150,9 @@ class TripStatusIntegrationTest {
                 mvc.get().uri("/api/v1/trips/{tripId}", tripA).with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
         var driverDetails = mvc.get().uri("/api/v1/trips/{tripId}", tripA).with(keycloakJwt("driver-sub-a", "driver"));
 
-        // then: both see IN_PROGRESS trip, full route plan with START/STOP/END points, and empty steps
-        String expectedInProgressDetails = """
+        // then: both see IN_PROGRESS trip, full route plan with START/STOP/END points, and 3 PLANNED steps
+        String expectedInProgressDetails =
+                """
                 {
                   "trip": {
                     "id": "%s",
@@ -190,9 +191,28 @@ class TripStatusIntegrationTest {
                       }
                     ]
                   },
-                  "steps": []
+                  "steps": [
+                    {
+                      "sequence": 1,
+                      "stepType": "SEGMENT",
+                      "point": { "pointType": "STOP", "name": "Lodz warehouse" },
+                      "execution": { "tripId": "%s", "status": "PLANNED" }
+                    },
+                    {
+                      "sequence": 2,
+                      "stepType": "STOP",
+                      "point": { "pointType": "STOP", "name": "Lodz warehouse" },
+                      "execution": { "tripId": "%s", "status": "PLANNED" }
+                    },
+                    {
+                      "sequence": 3,
+                      "stepType": "SEGMENT",
+                      "point": { "pointType": "END", "name": "Warsaw warehouse" },
+                      "execution": { "tripId": "%s", "status": "PLANNED" }
+                    }
+                  ]
                 }
-                """.formatted(tripA, assignmentA, routeA, routeA, driverA.value());
+                """.formatted(tripA, assignmentA, routeA, routeA, driverA.value(), tripA, tripA, tripA);
 
         assertThat(dispatcherDetails).hasStatusOk().bodyJson().isLenientlyEqualTo(expectedInProgressDetails);
         assertThat(dispatcherDetails)
@@ -202,7 +222,25 @@ class TripStatusIntegrationTest {
         assertThat(driverDetails).hasStatusOk().bodyJson().isLenientlyEqualTo(expectedInProgressDetails);
         assertThat(driverDetails).bodyJson().extractingPath("$.trip.startedAt").isNotNull();
 
-        // when: driver A finishes trip A
+        // when: driver A completes all steps and finishes trip A
+        var stepIds =
+                jdbcClient.sql("""
+                        SELECT tse.route_step_id
+                        FROM trip_step_execution tse
+                        JOIN route_step rs ON rs.id = tse.route_step_id
+                        WHERE tse.trip_execution_id = :tripId
+                        ORDER BY rs.sequence_no ASC
+                        """).param("tripId", tripA).query(UUID.class).list();
+        for (UUID stepId : stepIds) {
+            assertThat(mvc.post()
+                            .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripA, stepId)
+                            .with(keycloakJwt("driver-sub-a", "driver")))
+                    .hasStatusOk();
+            assertThat(mvc.post()
+                            .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripA, stepId)
+                            .with(keycloakJwt("driver-sub-a", "driver")))
+                    .hasStatusOk();
+        }
         assertThat(mvc.post().uri("/api/v1/trips/{tripId}/finish", tripA).with(keycloakJwt("driver-sub-a", "driver")))
                 .hasStatusOk();
 
