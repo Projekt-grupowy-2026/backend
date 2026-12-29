@@ -13,7 +13,7 @@ Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0
 
 ### Migracje
 
-- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V5` obejmują `event_publication`, `participant`, `planning` oraz `tracking`).
+- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V7` obejmują `event_publication`, `participant`, `planning` oraz `tracking`).
 - Nazwy migracji mają format `V{version}__{module}_{description}.sql`, np. `V1__access_initial_schema.sql`.
 - Migracje są dopisywane, a nie edytowane po zastosowaniu we współdzielonym środowisku.
 - Hibernate używa `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
@@ -157,6 +157,8 @@ Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już r
 | `started_at` | `TIMESTAMPTZ` | NULL do rozpoczęcia |
 | `completed_at` | `TIMESTAMPTZ` | NULL do zakończenia |
 | `(trip_execution_id, route_step_id)` | — | UNIQUE |
+
+Indeksy: B-tree `idx_trip_step_execution_route_step_id` na `(route_step_id)`; indeks częściowy UNIQUE `uq_trip_step_execution_active_step` na `(trip_execution_id) WHERE status = 'IN_PROGRESS'` dopuszcza najwyżej jeden aktywny krok na przejazd.
 
 ## `vehicle_position` (moduł `tracking`)
 

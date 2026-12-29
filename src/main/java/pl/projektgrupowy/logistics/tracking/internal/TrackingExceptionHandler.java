@@ -22,6 +22,14 @@ class TrackingExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(TripStepNotFoundException.class)
+    ProblemDetail handleStepNotFound(TripStepNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Trip Step Not Found");
+        problem.setProperty("code", "TRIP_STEP_NOT_FOUND");
+        return problem;
+    }
+
     @ExceptionHandler(TripExecutionAccessDeniedException.class)
     ProblemDetail handleAccessDenied(TripExecutionAccessDeniedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());

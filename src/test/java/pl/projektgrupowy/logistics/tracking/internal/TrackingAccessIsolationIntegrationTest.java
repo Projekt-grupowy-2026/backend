@@ -51,8 +51,10 @@ class TrackingAccessIsolationIntegrationTest {
             UUID routeB = createRoute("Route B");
             UUID tripA = assignRouteAndGetTripId(routeA, driverA.value());
             UUID tripB = assignRouteAndGetTripId(routeB, driverB.value());
+            UUID stepA = getFirstStepId(tripA);
+            UUID stepB = getFirstStepId(tripB);
 
-            // when: driver A accesses own trip and attempts to access driver B's trip and dispatcher list
+            // when: driver A accesses own trip and attempts to access driver B's trip, steps, and dispatcher list
             var driverAOwnDetails =
                     mvc.get().uri("/api/v1/trips/{tripId}", tripA).with(keycloakJwt("driver-sub-a", "driver"));
             var driverAReadsTripB =
@@ -61,9 +63,15 @@ class TrackingAccessIsolationIntegrationTest {
                     mvc.post().uri("/api/v1/trips/{tripId}/start", tripB).with(keycloakJwt("driver-sub-a", "driver"));
             var driverAFinishesTripB =
                     mvc.post().uri("/api/v1/trips/{tripId}/finish", tripB).with(keycloakJwt("driver-sub-a", "driver"));
+            var driverAStartsTripBStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripB, stepB)
+                    .with(keycloakJwt("driver-sub-a", "driver"));
+            var driverAFinishesTripBStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripB, stepB)
+                    .with(keycloakJwt("driver-sub-a", "driver"));
             var driverAListsTrips = mvc.get().uri("/api/v1/trips").with(keycloakJwt("driver-sub-a", "driver"));
 
-            // when: driver B accesses own trip and attempts to access driver A's trip
+            // when: driver B accesses own trip and attempts to access driver A's trip and steps
             var driverBOwnDetails =
                     mvc.get().uri("/api/v1/trips/{tripId}", tripB).with(keycloakJwt("driver-sub-b", "driver"));
             var driverBReadsTripA =
@@ -72,6 +80,12 @@ class TrackingAccessIsolationIntegrationTest {
                     mvc.post().uri("/api/v1/trips/{tripId}/start", tripA).with(keycloakJwt("driver-sub-b", "driver"));
             var driverBFinishesTripA =
                     mvc.post().uri("/api/v1/trips/{tripId}/finish", tripA).with(keycloakJwt("driver-sub-b", "driver"));
+            var driverBStartsTripAStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripA, stepA)
+                    .with(keycloakJwt("driver-sub-b", "driver"));
+            var driverBFinishesTripAStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripA, stepA)
+                    .with(keycloakJwt("driver-sub-b", "driver"));
 
             // then
             assertThat(driverAOwnDetails)
@@ -91,6 +105,17 @@ class TrackingAccessIsolationIntegrationTest {
                             """);
             assertThat(driverAStartsTripB).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(driverAFinishesTripB).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(driverAStartsTripBStep)
+                    .hasStatus(HttpStatus.FORBIDDEN)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .isLenientlyEqualTo("""
+                            {
+                              "status": 403,
+                              "code": "TRIP_ACCESS_DENIED"
+                            }
+                            """);
+            assertThat(driverAFinishesTripBStep).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(driverAListsTrips).hasStatus(HttpStatus.FORBIDDEN);
 
             assertThat(driverBOwnDetails)
@@ -101,6 +126,8 @@ class TrackingAccessIsolationIntegrationTest {
             assertThat(driverBReadsTripA).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(driverBStartsTripA).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(driverBFinishesTripA).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(driverBStartsTripAStep).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(driverBFinishesTripAStep).hasStatus(HttpStatus.FORBIDDEN);
         }
 
         // TODO(#15): verify a driver cannot submit GPS telemetry for another driver's trip.
@@ -120,6 +147,7 @@ class TrackingAccessIsolationIntegrationTest {
             participantResolver.resolveOrCreate("client-sub-b", "Client B", ParticipantRole.CLIENT);
             UUID routeId = createRoute("Assigned route");
             UUID tripId = assignRouteAndGetTripId(routeId, driverA.value());
+            UUID stepId = getFirstStepId(tripId);
 
             // when
             var listTrips = mvc.get().uri("/api/v1/trips").with(keycloakJwt(clientSubject, "client"));
@@ -128,12 +156,20 @@ class TrackingAccessIsolationIntegrationTest {
                     mvc.post().uri("/api/v1/trips/{tripId}/start", tripId).with(keycloakJwt(clientSubject, "client"));
             var finishTrip =
                     mvc.post().uri("/api/v1/trips/{tripId}/finish", tripId).with(keycloakJwt(clientSubject, "client"));
+            var startStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripId, stepId)
+                    .with(keycloakJwt(clientSubject, "client"));
+            var finishStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripId, stepId)
+                    .with(keycloakJwt(clientSubject, "client"));
 
             // then
             assertThat(listTrips).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(getTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(startTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(finishTrip).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(startStep).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(finishStep).hasStatus(HttpStatus.FORBIDDEN);
         }
     }
 
@@ -147,6 +183,7 @@ class TrackingAccessIsolationIntegrationTest {
                     participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
             UUID routeId = createRoute("Assigned route");
             UUID tripId = assignRouteAndGetTripId(routeId, driverA.value());
+            UUID stepId = getFirstStepId(tripId);
 
             // when
             var listTrips = mvc.get().uri("/api/v1/trips").with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
@@ -158,12 +195,20 @@ class TrackingAccessIsolationIntegrationTest {
             var finishTrip = mvc.post()
                     .uri("/api/v1/trips/{tripId}/finish", tripId)
                     .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+            var startStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripId, stepId)
+                    .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+            var finishStep = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripId, stepId)
+                    .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
 
             // then
             assertThat(listTrips).hasStatusOk();
             assertThat(getTrip).hasStatusOk();
             assertThat(startTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(finishTrip).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(startStep).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(finishStep).hasStatus(HttpStatus.FORBIDDEN);
         }
     }
 
@@ -212,5 +257,13 @@ class TrackingAccessIsolationIntegrationTest {
                         JOIN route_assignment ra ON ra.id = te.route_assignment_id
                         WHERE ra.route_plan_id = :routeId
                         """).param("routeId", routeId).query(UUID.class).single();
+    }
+
+    private UUID getFirstStepId(UUID tripId) {
+        return jdbcClient
+                .sql("SELECT route_step_id FROM trip_step_execution WHERE trip_execution_id = :tripId LIMIT 1")
+                .param("tripId", tripId)
+                .query(UUID.class)
+                .single();
     }
 }

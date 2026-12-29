@@ -213,7 +213,26 @@ class TripQueryControllerTest {
                           }
                         ]
                       },
-                      "steps": []
+                      "steps": [
+                        {
+                          "sequence": 1,
+                          "stepType": "SEGMENT",
+                          "point": {
+                            "id": "b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2",
+                            "sequence": 2,
+                            "pointType": "STOP",
+                            "name": "Lodz warehouse"
+                          },
+                          "execution": {
+                            "tripId": "6d5f7c11-22e3-44a5-8899-aabbccddeeff",
+                            "stepId": "5b5e8c82-b08c-4c73-b56b-7756bb8a4c20",
+                            "status": "IN_PROGRESS",
+                            "startedAt": "2026-12-10T08:31:00Z",
+                            "completedAt": null
+                          },
+                          "eta": null
+                        }
+                      ]
                     }
                     """);
         }
@@ -307,6 +326,27 @@ class TripQueryControllerTest {
                                         null,
                                         null)),
                         null),
-                List.of());
+                List.of(new TripStepDetailsResponse(
+                        1,
+                        "SEGMENT",
+                        new TripRoutePointResponse(
+                                STOP_POINT_ID,
+                                2,
+                                "STOP",
+                                "Lodz warehouse",
+                                new TripGeoPointResponse(51.7592, 19.455),
+                                "UNLOADING",
+                                1800,
+                                null),
+                        new TripStepExecutionResponse(
+                                UUID.fromString("21f2a9e0-c5e8-4ef0-9f3e-01d2e3f4a5b6"),
+                                TRIP_ID,
+                                UUID.fromString("5b5e8c82-b08c-4c73-b56b-7756bb8a4c20"),
+                                TripExecutionStatus.IN_PROGRESS,
+                                Instant.parse("2026-12-10T08:31:00Z"),
+                                null),
+                        Instant.parse("2026-12-10T08:30:00Z"),
+                        Instant.parse("2026-12-10T11:30:00Z"),
+                        null)));
     }
 }
