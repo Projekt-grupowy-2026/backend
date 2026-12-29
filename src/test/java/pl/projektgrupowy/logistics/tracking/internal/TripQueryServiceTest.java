@@ -2,6 +2,7 @@ package pl.projektgrupowy.logistics.tracking.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,6 +34,8 @@ import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
 import pl.projektgrupowy.logistics.planning.RoutePlanSummary;
 import pl.projektgrupowy.logistics.planning.RoutePointSummary;
 import pl.projektgrupowy.logistics.planning.RouteStepSummary;
+import pl.projektgrupowy.logistics.tracking.TripEtaLookup;
+import pl.projektgrupowy.logistics.tracking.TripStepEtaSummary;
 
 @ExtendWith(MockitoExtension.class)
 class TripQueryServiceTest {
@@ -62,6 +65,9 @@ class TripQueryServiceTest {
     @Mock
     private ParticipantDirectory participantDirectory;
 
+    @Mock
+    private TripEtaLookup tripEtaLookup;
+
     private TripQueryService service;
 
     @BeforeEach
@@ -72,7 +78,8 @@ class TripQueryServiceTest {
                 routeAssignmentDirectory,
                 routePlanDirectory,
                 currentParticipant,
-                participantDirectory);
+                participantDirectory,
+                tripEtaLookup);
     }
 
     @Nested
@@ -180,6 +187,45 @@ class TripQueryServiceTest {
         }
 
         @Test
+        void shouldPopulateEtaForNextNonCompletedStep_whenTripsHavePersistedEtas() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+            Instant calculatedAt = Instant.parse("2026-12-10T09:05:13Z");
+            TripStepEtaSummary completedStepEta =
+                    new TripStepEtaSummary(tripId, SEGMENT_1_STEP_ID, null, null, "NOT_APPLICABLE", calculatedAt);
+            TripStepEtaSummary activeStopEta = new TripStepEtaSummary(
+                    tripId, STOP_STEP_ID, Instant.parse("2026-12-10T11:30:00Z"), 0, "ON_TIME", calculatedAt);
+            TripStepEtaSummary nextSegmentEta =
+                    new TripStepEtaSummary(tripId, SEGMENT_2_STEP_ID, COMPLETED_AT, 0, "ON_TIME", calculatedAt);
+
+            TripExecutionEntity trip = new TripExecutionEntity(
+                    tripId, assignmentId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
+            when(tripExecutionRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(trip));
+            when(routeAssignmentDirectory.findByIds(List.of(assignmentId)))
+                    .thenReturn(Map.of(assignmentId, activeAssignment(assignmentId, routeId, driverId)));
+            when(routePlanDirectory.findByIds(anyCollection()))
+                    .thenReturn(Map.of(new RouteId(routeId), sampleRoutePlan(routeId)));
+            when(routePlanDirectory.findStepsByRouteIds(List.of(new RouteId(routeId))))
+                    .thenReturn(Map.of(new RouteId(routeId), sampleSteps()));
+            when(participantDirectory.findByIds(List.of(new ParticipantId(driverId))))
+                    .thenReturn(Map.of(new ParticipantId(driverId), driver(driverId)));
+            when(tripStepExecutionRepository.findByTripExecutionIdIn(List.of(tripId)))
+                    .thenReturn(sampleStepExecutions(tripId));
+            when(tripEtaLookup.findByTripIds(List.of(tripId)))
+                    .thenReturn(Map.of(tripId, List.of(completedStepEta, activeStopEta, nextSegmentEta)));
+
+            // when
+            TripListResponse response = service.listTrips(null);
+
+            // then
+            assertThat(response.items()).hasSize(1);
+            assertThat(response.items().getFirst().eta()).isEqualTo(activeStopEta);
+        }
+
+        @Test
         void shouldReturnEmptyListWithoutQueryingAssignments_whenNoTripsExist() {
             // given
             when(tripExecutionRepository.findByStatusOrderByCreatedAtDescIdDesc(TripExecutionStatus.IN_PROGRESS))
@@ -190,7 +236,7 @@ class TripQueryServiceTest {
 
             // then
             assertThat(response.items()).isEmpty();
-            verifyNoInteractions(routeAssignmentDirectory);
+            verifyNoInteractions(routeAssignmentDirectory, tripEtaLookup);
         }
     }
 
@@ -215,6 +261,12 @@ class TripQueryServiceTest {
             when(routePlanDirectory.findById(new RouteId(routeId))).thenReturn(Optional.of(sampleRoutePlan(routeId)));
             when(routePlanDirectory.findStepsByRouteId(new RouteId(routeId))).thenReturn(sampleSteps());
             when(tripStepExecutionRepository.findByTripExecutionId(tripId)).thenReturn(sampleStepExecutions(tripId));
+            Instant calculatedAt = Instant.parse("2026-12-10T09:05:13Z");
+            TripStepEtaSummary stopEta = new TripStepEtaSummary(
+                    tripId, STOP_STEP_ID, Instant.parse("2026-12-10T11:30:00Z"), 0, "ON_TIME", calculatedAt);
+            TripStepEtaSummary seg2Eta =
+                    new TripStepEtaSummary(tripId, SEGMENT_2_STEP_ID, COMPLETED_AT, 0, "ON_TIME", calculatedAt);
+            when(tripEtaLookup.findByTripId(tripId)).thenReturn(List.of(stopEta, seg2Eta));
 
             // when
             TripDetailsResponse response = service.getTrip(tripId);
@@ -231,11 +283,12 @@ class TripQueryServiceTest {
                             TripStepDetailsResponse::sequence,
                             TripStepDetailsResponse::stepType,
                             step -> step.execution().status(),
-                            step -> step.point().pointType())
+                            step -> step.point().pointType(),
+                            TripStepDetailsResponse::eta)
                     .containsExactly(
-                            org.assertj.core.groups.Tuple.tuple(1, "SEGMENT", TripExecutionStatus.COMPLETED, "STOP"),
-                            org.assertj.core.groups.Tuple.tuple(2, "STOP", TripExecutionStatus.IN_PROGRESS, "STOP"),
-                            org.assertj.core.groups.Tuple.tuple(3, "SEGMENT", TripExecutionStatus.PLANNED, "END"));
+                            tuple(1, "SEGMENT", TripExecutionStatus.COMPLETED, "STOP", null),
+                            tuple(2, "STOP", TripExecutionStatus.IN_PROGRESS, "STOP", stopEta),
+                            tuple(3, "SEGMENT", TripExecutionStatus.PLANNED, "END", seg2Eta));
         }
 
         @Test

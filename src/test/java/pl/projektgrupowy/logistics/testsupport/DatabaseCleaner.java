@@ -15,6 +15,23 @@ public class DatabaseCleaner {
         this.jdbcClient = JdbcClient.create(dataSource);
     }
 
+    public boolean hasIncompleteEventPublications() {
+        boolean tableExists = jdbcClient.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM pg_tables
+                            WHERE schemaname = 'public' AND tablename = 'event_publication'
+                        )
+                        """).query(Boolean.class).single();
+        if (!tableExists) {
+            return false;
+        }
+        return jdbcClient
+                        .sql("SELECT COUNT(*) FROM \"public\".\"event_publication\" WHERE completion_date IS NULL")
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
+
     public void clean() {
         var tables =
                 jdbcClient

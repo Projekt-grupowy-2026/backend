@@ -10,8 +10,10 @@ Ten dokument zawiera szczegóły implementacyjne algorytmu wybranego w [ADR 0003
 | `eta.gps-freshness-threshold` | `30s` | Maksymalny wiek próbki, dla którego można użyć zmierzonej prędkości |
 | `eta.minimum-measured-speed-kmh` | `5` | Prędkość musi być większa od tej wartości, aby użyć jej w obliczeniu |
 | `eta.delay-tolerance` | `5m` | Dopuszczalne opóźnienie względem planowanego czasu |
-| `eta.stop-arrival-radius` | `100m` | Maksymalna odległość od punktu postoju, przy której uznajemy, że pojazd do niego dotarł |
+| `eta.stop-arrival-radius-meters` | `100.0` | Maksymalna odległość (w metrach) od punktu postoju, przy której uznajemy, że pojazd do niego dotarł |
 | `eta.recalculation-interval` | `30s` | Częstotliwość cyklicznego przeliczania ETA, także przy braku nowych GPS |
+| `eta.future-timestamp-tolerance` | `5s` | Dopuszczalna tolerancja przyszłego czasu `recordedAt` względem chwili obliczenia |
+| `eta.scheduling-enabled` | `true` | Flaga włączająca harmonogram cyklicznego przeliczania ETA |
 | `route-planning.default-average-speed-kmh` | `50` | Prędkość używana przez backend do wyznaczenia planowanego czasu odcinka na podstawie jego długości |
 
 Warunek konfiguracyjny: `tracking.location-upload-interval < eta.gps-freshness-threshold`. Wartości są domyślne dla MVP i mogą zostać zmienione bez zmiany kodu algorytmu.
@@ -44,8 +46,8 @@ Prędkość planowana musi być dodatnia. `plannedDistanceMeters` i `plannedDura
 
 Dla punktu docelowego obliczamy sumę pozostałego czasu jazdy oraz czasu postojów, które należy jeszcze obsłużyć przed dotarciem do tego punktu.
 
-- Dla postoju `PLANNED`, przy którym pojazd już się znajduje (odległość od ostatniej znanej pozycji do lokalizacji postoju nie większa niż `stop-arrival-radius`), dodajemy cały planowany czas postoju.
-- Dla postoju `IN_PROGRESS` dodajemy tylko pozostały czas:
+- Dla postoju `PLANNED`, który jest pierwszym niezakończonym krokiem i istnieje już pozycja GPS: jeżeli odległość od ostatniej znanej pozycji do lokalizacji postoju jest nie większa niż `eta.stop-arrival-radius-meters`, uznajemy, że pojazd dotarł do postoju (`estimatedArrivalAt` ≈ bieżąca chwila) i doliczamy cały planowany czas postoju do kolejnych kroków. Jeżeli pojazd jest poza tym promieniem, nie doliczamy jeszcze czasu postoju do kolejnych kroków. Gdy nie ma jeszcze pozycji GPS lub postój jest kolejnym (późniejszym) niezakończonym krokiem, doliczamy cały planowany czas postoju po wyznaczeniu czasu dotarcia do postoju.
+- Dla postoju `IN_PROGRESS` pojazd już dotarł do postoju i trwa jego obsługa: sam krok otrzymuje status `NOT_APPLICABLE` (`estimatedArrivalAt = null`, `delayMinutes = null`), a do czasu dotarcia do kolejnych kroków doliczamy wyłącznie pozostały czas postoju:
 
 ```text
 remainingStopSeconds = max(0,

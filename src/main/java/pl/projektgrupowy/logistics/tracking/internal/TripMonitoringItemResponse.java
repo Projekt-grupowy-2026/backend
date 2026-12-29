@@ -2,6 +2,7 @@ package pl.projektgrupowy.logistics.tracking.internal;
 
 import java.time.Instant;
 import java.util.UUID;
+import pl.projektgrupowy.logistics.tracking.TripStepEtaSummary;
 
 record TripMonitoringItemResponse(
         UUID id,
@@ -11,6 +12,6 @@ record TripMonitoringItemResponse(
         Instant startedAt,
         Instant completedAt,
         Object lastPosition,
-        Object eta,
+        TripStepEtaSummary eta,
         TripDriverResponse driver,
         TripRouteSummaryResponse route) {}

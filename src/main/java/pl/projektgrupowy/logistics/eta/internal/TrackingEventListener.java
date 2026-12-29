@@ -11,18 +11,34 @@ import pl.projektgrupowy.logistics.tracking.VehiclePositionRecorded;
 @Component
 class TrackingEventListener {
 
-    @ApplicationModuleListener
-    void on(VehiclePositionRecorded event) {}
+    private final EtaRecalculationService etaRecalculationService;
+
+    TrackingEventListener(EtaRecalculationService etaRecalculationService) {
+        this.etaRecalculationService = etaRecalculationService;
+    }
 
     @ApplicationModuleListener
-    void on(TripStarted event) {}
+    void on(VehiclePositionRecorded event) {
+        etaRecalculationService.recalculate(event.tripId());
+    }
 
     @ApplicationModuleListener
-    void on(TripCompleted event) {}
+    void on(TripStarted event) {
+        etaRecalculationService.recalculate(event.tripId());
+    }
 
     @ApplicationModuleListener
-    void on(TripStepStarted event) {}
+    void on(TripCompleted event) {
+        etaRecalculationService.recalculate(event.tripId());
+    }
 
     @ApplicationModuleListener
-    void on(TripStepCompleted event) {}
+    void on(TripStepStarted event) {
+        etaRecalculationService.recalculate(event.tripId());
+    }
+
+    @ApplicationModuleListener
+    void on(TripStepCompleted event) {
+        etaRecalculationService.recalculate(event.tripId());
+    }
 }

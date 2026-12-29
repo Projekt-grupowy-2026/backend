@@ -61,6 +61,15 @@ logistics:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
+eta:
+  gps-freshness-threshold: 30s
+  minimum-measured-speed-kmh: 5.0
+  delay-tolerance: 5m
+  stop-arrival-radius-meters: 100.0
+  recalculation-interval: 30s
+  future-timestamp-tolerance: 5s
+  scheduling-enabled: true
+
 ---
 spring:
   config:
