@@ -1,0 +1,6 @@
+spring:
+  config:
+    import: file:src/main/resources/application.yaml
+---
+eta:
+  scheduling-enabled: false

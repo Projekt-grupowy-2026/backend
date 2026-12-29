@@ -65,6 +65,16 @@ class RoutePlanService {
         ParticipantId participantId =
                 participantResolver.resolveOrCreate(caller.subject(), caller.displayName(), ParticipantRole.DISPATCHER);
 
+        return createValidated(validated, participantId);
+    }
+
+    @Transactional
+    RoutePlanResponse createForParticipant(RoutePlanRequest request, ParticipantId createdByParticipantId) {
+        ValidatedRoutePlan validated = RoutePlanValidator.validateAndBuild(request);
+        return createValidated(validated, createdByParticipantId);
+    }
+
+    private RoutePlanResponse createValidated(ValidatedRoutePlan validated, ParticipantId participantId) {
         Instant now = clock.instant();
         UUID routePlanId = UUID.randomUUID();
 

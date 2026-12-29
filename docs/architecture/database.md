@@ -13,7 +13,7 @@ Dokument opisuje szczegółowy model relacyjny wynikający z [ADR 0004](../adr/0
 
 ### Migracje
 
-- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V5` obejmują `event_publication`, `participant`, `planning` oraz `tracking`).
+- Jedynym źródłem prawdy o strukturze bazy są wersjonowane migracje SQL Flyway w `src/main/resources/db/migration/` (obecnie `V1`–`V8` obejmują `event_publication`, `participant`, `planning`, `tracking` oraz `eta`).
 - Nazwy migracji mają format `V{version}__{module}_{description}.sql`, np. `V1__access_initial_schema.sql`.
 - Migracje są dopisywane, a nie edytowane po zastosowaniu we współdzielonym środowisku.
 - Hibernate używa `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
@@ -158,6 +158,8 @@ Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już r
 | `completed_at` | `TIMESTAMPTZ` | NULL do zakończenia |
 | `(trip_execution_id, route_step_id)` | — | UNIQUE |
 
+Indeksy: B-tree `idx_trip_step_execution_route_step_id` na `(route_step_id)`; indeks częściowy UNIQUE `uq_trip_step_execution_active_step` na `(trip_execution_id) WHERE status = 'IN_PROGRESS'` dopuszcza najwyżej jeden aktywny krok na przejazd.
+
 ## `vehicle_position` (moduł `tracking`)
 
 | Kolumna | Typ | Ograniczenia / znaczenie |
@@ -165,12 +167,12 @@ Odwołanie przypisania blokuje nowe realizacje. Nie anuluje automatycznie już r
 | `id` | `UUID` | PK |
 | `trip_execution_id` | `UUID` | NOT NULL, FK do `trip_execution(id)` ON DELETE CASCADE |
 | `position` | `GEOGRAPHY(POINT, 4326)` | NOT NULL |
-| `speed_kmh` | `NUMERIC` | NOT NULL, CHECK >= 0 |
+| `speed_kmh` | `NUMERIC(8, 2)` | NOT NULL, CHECK >= 0 |
 | `sharing_state` | `TEXT` | NOT NULL, CHECK: `ENABLED` lub `DISABLED`; stan udostępniania lokalizacji przekazany przez klienta w próbce |
 | `recorded_at` | `TIMESTAMPTZ` | NOT NULL; czas pomiaru urządzenia |
 | `received_at` | `TIMESTAMPTZ` | NOT NULL, domyślnie `CURRENT_TIMESTAMP` |
 
-Indeksy: GiST na `position`; B-tree na `(trip_execution_id, recorded_at DESC)`.
+Indeksy: GiST na `position`; B-tree na `(trip_execution_id, recorded_at DESC, received_at DESC, id DESC)`.
 
 Stan udostępniania (`sharing_state`) jest zapisywany razem z każdą próbką i zwracany w obiekcie lokalizacji przez API; dyspozytor widzi stan z ostatniej próbki.
 
@@ -179,14 +181,16 @@ Stan udostępniania (`sharing_state`) jest zapisywany razem z każdą próbką i
 | Kolumna | Typ | Ograniczenia / znaczenie |
 |---|---|---|
 | `trip_execution_id` | `UUID` | NOT NULL, FK do `trip_execution(id)` ON DELETE CASCADE |
-| `route_step_id` | `UUID` | NOT NULL, FK do `route_step(id)` |
+| `route_step_id` | `UUID` | NOT NULL, FK do `route_step(id)` ON DELETE CASCADE |
 | `estimated_arrival_at` | `TIMESTAMPTZ` | NULL, gdy ETA jest niedostępne lub krok zakończony |
 | `delay_minutes` | `INTEGER` | `DELAYED`: dodatnia liczba; `ON_TIME`: `0`; `UNKNOWN` i `NOT_APPLICABLE`: `NULL` |
 | `delay_status` | `TEXT` | NOT NULL: `ON_TIME`, `DELAYED`, `UNKNOWN`, `NOT_APPLICABLE` |
 | `calculated_at` | `TIMESTAMPTZ` | NOT NULL |
-| `(trip_execution_id, route_step_id)` | — | PK lub UNIQUE; jeden aktualny wynik na krok przejazdu |
+| `(trip_execution_id, route_step_id)` | — | PK (`pk_trip_step_eta`); jeden aktualny wynik na krok przejazdu |
 
-To tabela aktualnych wyników, nie historia wszystkich przeliczeń. `delay_minutes` ma ograniczenie zgodności z `delay_status`: wartość dodatnia dla `DELAYED`, zero dla `ON_TIME`, a `NULL` dla `UNKNOWN` i `NOT_APPLICABLE`. Historia ETA jest poza zakresem MVP.
+Indeks: B-tree `idx_trip_step_eta_route_step_id` na `(route_step_id)`.
+
+To tabela aktualnych wyników, nie historia wszystkich przeliczeń. Ograniczenie `ck_trip_step_eta_consistency` wymusza zgodność `delay_status`, `estimated_arrival_at` oraz `delay_minutes`: dla `DELAYED` wymagany jest niepusty `estimated_arrival_at` i `delay_minutes > 0`, dla `ON_TIME` niepusty `estimated_arrival_at` i `delay_minutes = 0`, a dla `UNKNOWN` i `NOT_APPLICABLE` oba pola muszą mieć wartość `NULL`. Historia ETA jest poza zakresem MVP.
 
 ## `event_publication` (Spring Modulith)
 
