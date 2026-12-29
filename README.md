@@ -46,13 +46,113 @@ Startuje PostgreSQL 18 + PostGIS na `127.0.0.1:5432` (bazy `logistics` i `keyclo
 ./gradlew bootRun
 ```
 
-Aplikacja nasłuchuje na `http://localhost:8080`. `spring-boot-docker-compose` podłącza ją do bazy z `compose.yaml`, migracje Flyway (`V1`–`V5`) uruchamiają się automatycznie przy starcie, Hibernate waliduje schemat (`ddl-auto: validate`), a JWT są weryfikowane względem `http://localhost:8280/realms/logistics` (inny adres: zmienna `KEYCLOAK_ISSUER_URI`).
+Aplikacja nasłuchuje na `http://localhost:8080`. `spring-boot-docker-compose` podłącza ją do bazy z `compose.yaml`, migracje Flyway (`V1`–`V8`) uruchamiają się automatycznie przy starcie, Hibernate waliduje schemat (`ddl-auto: validate`), a JWT są weryfikowane względem `http://localhost:8280/realms/logistics` (inny adres: zmienna `KEYCLOAK_ISSUER_URI`).
 
 Dla lokalnego frontendu (CORS dla `http://localhost:3000` i `http://localhost:5173`) oraz Swagger UI uruchom aplikację z profilem `local`:
 
 ```bash
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
+
+---
+
+## Uruchomienie demonstracyjne (profil `local,demo`)
+
+Profil `demo` służy do prezentacji i testów integracyjnych systemu. Automatycznie i idempotentnie zasila bazę danych danymi testowymi przy starcie aplikacji (Scenariusz A: Port Gdańsk A → Magazyn B → Magazyn C → Port Gdańsk A; Scenariusz B: linia autobusowa Gdańsk → Sopot → Gdynia). Dane są wstawiane w sposób bezpieczny przy wielokrotnym restarcie (brak duplikatów). Profil ten nie uruchamia się samoczynnie bez wyraźnego włączenia.
+
+### Krok po kroku:
+
+1. **Czysty start infrastruktury od zera:**
+   ```bash
+   docker compose up -d --build --wait
+   ```
+
+2. **Uruchomienie backendu z profilem demo, Swaggerem i CORS:**
+   ```bash
+   SPRING_PROFILES_ACTIVE=local,demo ./gradlew bootRun
+   ```
+
+3. **Demonstracja za pomocą `curl` (krok po kroku):**
+
+   Pobierz tokeny dostępu dla dyspozytora i kierowcy:
+   ```bash
+   TOKEN_DISPATCHER=$(./docker/keycloak/token.sh dispatcher1 frontend-web)
+   TOKEN_DRIVER=$(./docker/keycloak/token.sh driver1 mobile-app)
+   ```
+
+   1. **Pobranie listy kierowców oraz wstępnie zseedowanych tras demonstracyjnych:**
+      ```bash
+      curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/drivers | jq
+      curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/routes | jq
+      ```
+      *(Najpierw pobierz token kierowcy `driver1` i wywołaj raz `/api/v1/me`, aby użytkownik pojawił się w katalogu `/api/v1/drivers`.)*
+      ```bash
+      curl -s -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/me | jq
+      DRIVER_ID=$(curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/drivers | jq -r '.[] | select(.displayName == "Jan Nowak") | .id')
+      ```
+
+   2. **Utworzenie nowej trasy oraz przypisanie kierowcy (`driver1`, automatycznie tworzy przejazd `PLANNED`):**
+      ```bash
+      ROUTE_ID=$(curl -s -X POST -H "Authorization: Bearer $TOKEN_DISPATCHER" -H "Content-Type: application/json" \
+        -d '{
+          "name": "Demo Route Express",
+          "plannedStartAt": "2026-12-29T12:00:00Z",
+          "points": [
+            {"pointType": "START", "name": "Gdansk depot", "location": {"latitude": 54.352, "longitude": 18.6466}},
+            {"pointType": "STOP", "name": "Sopot stop", "location": {"latitude": 54.4416, "longitude": 18.5601}, "stopType": "UNLOADING", "plannedDurationSeconds": 600},
+            {"pointType": "END", "name": "Gdynia terminal", "location": {"latitude": 54.5189, "longitude": 18.5302}}
+          ]
+        }' \
+        http://localhost:8080/api/v1/routes | jq -r '.id')
+
+      TRIP_ID=$(curl -s -X POST -H "Authorization: Bearer $TOKEN_DISPATCHER" -H "Content-Type: application/json" \
+        -d "{\"driverParticipantId\":\"$DRIVER_ID\"}" \
+        http://localhost:8080/api/v1/routes/$ROUTE_ID/assignments | jq -r '.tripId')
+      ```
+
+   3. **Rozpoczęcie przejazdu:**
+      ```bash
+      curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/trips/$TRIP_ID/start | jq
+      ```
+
+   4. **Wysyłanie próbek GPS (włączenie oraz wyłączenie udostępniania pozycji) i sprawdzenie ostatniej lokalizacji:**
+      ```bash
+      NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+      curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" -H "Content-Type: application/json" \
+        -d "{\"recordedAt\":\"$NOW\",\"position\":{\"latitude\":54.400,\"longitude\":18.600},\"speedKmh\":50.0,\"sharingState\":\"ENABLED\"}" \
+        http://localhost:8080/api/v1/trips/$TRIP_ID/locations | jq
+
+      NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+      curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" -H "Content-Type: application/json" \
+        -d "{\"recordedAt\":\"$NOW\",\"position\":{\"latitude\":54.410,\"longitude\":18.610},\"speedKmh\":0.0,\"sharingState\":\"DISABLED\"}" \
+        http://localhost:8080/api/v1/trips/$TRIP_ID/locations | jq
+
+      curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/trips/$TRIP_ID/locations/latest | jq
+      curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/trips | jq
+      ```
+
+   5. **Rozpoczęcie i zakończenie wszystkich kroków/postojów trasy, sprawdzenie szczegółów oraz ETA:**
+      ```bash
+      for STEP_ID in $(curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/trips/$TRIP_ID | jq -r '.steps[].execution.stepId'); do
+        curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/trips/$TRIP_ID/steps/$STEP_ID/start | jq
+        curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/trips/$TRIP_ID/steps/$STEP_ID/finish | jq
+      done
+
+      curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/trips/$TRIP_ID | jq
+      curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/trips/$TRIP_ID/eta | jq
+      ```
+
+   6. **Zakończenie przejazdu (po ukończeniu wszystkich kroków z `steps[]`):**
+      ```bash
+      curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/trips/$TRIP_ID/finish | jq
+      ```
+
+4. **Czysty reset środowiska po demonstracji:**
+   ```bash
+   docker compose down -v
+   ```
+
+---
 
 ### 3. Healthcheck (bez tokenu)
 
