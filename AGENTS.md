@@ -34,7 +34,7 @@ Local Docker Compose commands (verified against local Docker):
 - `./docker/keycloak/token.sh [username] [client_id]` — prints a local dev JWT from Keycloak (defaults: `dispatcher1`, `frontend-web`).
 - `SPRING_PROFILES_ACTIVE=local ./gradlew bootRun` (or `./gradlew bootRun --args='--spring.profiles.active=local'`) — starts the backend with the `local` profile, which enables OpenAPI docs (`/v3/api-docs`), Swagger UI (`/swagger-ui.html`, `/swagger-ui/index.html`), and CORS for `http://localhost:3000` and `http://localhost:5173`. OpenAPI/Swagger and cross-origin access are disabled by default in non-local profiles (configure `CORS_ALLOWED_ORIGINS` if needed).
 
-Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`. Flyway migrations (`V1`–`V5`) run automatically on startup and Hibernate validates the schema (`ddl-auto: validate`). The JWT issuer defaults to the local realm (`http://localhost:8280/realms/logistics`); override it with `KEYCLOAK_ISSUER_URI`.
+Note: `spring-boot-docker-compose` (`developmentOnly`) is wired for `./gradlew bootRun`. Flyway migrations (`V1`–`V8`) run automatically on startup and Hibernate validates the schema (`ddl-auto: validate`). The JWT issuer defaults to the local realm (`http://localhost:8280/realms/logistics`); override it with `KEYCLOAK_ISSUER_URI`.
 
 CI (`.github/workflows/ci.yml`) runs `./gradlew check --no-daemon` on pull requests targeting `main` and pushes to `main`. Run it before pushing.
 

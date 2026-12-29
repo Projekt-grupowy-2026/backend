@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 
 interface RoutePlanRepository extends JpaRepository<RoutePlanEntity, UUID> {
 
+    boolean existsByName(String name);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM RoutePlanEntity r WHERE r.id = :id")
     Optional<RoutePlanEntity> findByIdForUpdate(UUID id);

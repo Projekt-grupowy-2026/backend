@@ -46,6 +46,9 @@ class TripExecutionServiceTest {
     private TripExecutionRepository tripExecutionRepository;
 
     @Mock
+    private TripStepExecutionRepository tripStepExecutionRepository;
+
+    @Mock
     private RouteAssignmentDirectory routeAssignmentDirectory;
 
     @Mock
@@ -63,6 +66,7 @@ class TripExecutionServiceTest {
     void setUp() {
         service = new TripExecutionService(
                 tripExecutionRepository,
+                tripStepExecutionRepository,
                 routeAssignmentDirectory,
                 currentParticipant,
                 participantDirectory,
@@ -214,6 +218,8 @@ class TripExecutionServiceTest {
             TripExecutionEntity trip = new TripExecutionEntity(
                     tripId, assignmentId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
             stubTripAndOwner(trip, activeAssignment(assignmentId, routeId, driverId), "driver-1", driverId);
+            when(tripStepExecutionRepository.existsByTripExecutionIdAndStatusNot(tripId, TripExecutionStatus.COMPLETED))
+                    .thenReturn(false);
             when(tripExecutionRepository.save(any(TripExecutionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
@@ -248,6 +254,8 @@ class TripExecutionServiceTest {
                     CREATED_AT,
                     Instant.parse("2026-12-10T09:00:00Z"));
             stubTripAndOwner(trip, revokedAssignment, "driver-1", driverId);
+            when(tripStepExecutionRepository.existsByTripExecutionIdAndStatusNot(tripId, TripExecutionStatus.COMPLETED))
+                    .thenReturn(false);
             when(tripExecutionRepository.save(any(TripExecutionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
@@ -277,6 +285,25 @@ class TripExecutionServiceTest {
             TripExecutionEntity trip =
                     new TripExecutionEntity(tripId, assignmentId, status, startedAt, completedAt, CREATED_AT);
             stubTripAndOwner(trip, activeAssignment(assignmentId, routeId, driverId), "driver-1", driverId);
+
+            // when & then
+            assertThatThrownBy(() -> service.finishTrip(tripId)).isInstanceOf(TripExecutionConflictException.class);
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void shouldThrowConflict_whenFinishingTripWithIncompleteSteps() {
+            // given
+            UUID tripId = UUID.randomUUID();
+            UUID assignmentId = UUID.randomUUID();
+            UUID routeId = UUID.randomUUID();
+            UUID driverId = UUID.randomUUID();
+
+            TripExecutionEntity trip = new TripExecutionEntity(
+                    tripId, assignmentId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
+            stubTripAndOwner(trip, activeAssignment(assignmentId, routeId, driverId), "driver-1", driverId);
+            when(tripStepExecutionRepository.existsByTripExecutionIdAndStatusNot(tripId, TripExecutionStatus.COMPLETED))
+                    .thenReturn(true);
 
             // when & then
             assertThatThrownBy(() -> service.finishTrip(tripId)).isInstanceOf(TripExecutionConflictException.class);
