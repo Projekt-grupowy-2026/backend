@@ -152,9 +152,27 @@ class VehicleLocationIntegrationTest {
                         }
                         """);
 
-        // when: trip is started and then completed
+        // when: trip is started, all steps are completed, and trip is finished
         assertThat(mvc.post().uri("/api/v1/trips/{tripId}/start", tripId).with(keycloakJwt("driver-sub-a", "driver")))
                 .hasStatusOk();
+        var stepIds =
+                jdbcClient.sql("""
+                        SELECT tse.route_step_id
+                        FROM trip_step_execution tse
+                        JOIN route_step rs ON rs.id = tse.route_step_id
+                        WHERE tse.trip_execution_id = :tripId
+                        ORDER BY rs.sequence_no ASC
+                        """).param("tripId", tripId).query(UUID.class).list();
+        for (UUID stepId : stepIds) {
+            assertThat(mvc.post()
+                            .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripId, stepId)
+                            .with(keycloakJwt("driver-sub-a", "driver")))
+                    .hasStatusOk();
+            assertThat(mvc.post()
+                            .uri("/api/v1/trips/{tripId}/steps/{stepId}/finish", tripId, stepId)
+                            .with(keycloakJwt("driver-sub-a", "driver")))
+                    .hasStatusOk();
+        }
         assertThat(mvc.post().uri("/api/v1/trips/{tripId}/finish", tripId).with(keycloakJwt("driver-sub-a", "driver")))
                 .hasStatusOk();
 
