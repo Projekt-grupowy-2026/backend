@@ -18,6 +18,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.PrecisionModel;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.projektgrupowy.logistics.access.AuthenticatedParticipant;
@@ -51,6 +54,9 @@ class TripQueryServiceTest {
     private TripStepExecutionRepository tripStepExecutionRepository;
 
     @Mock
+    private VehiclePositionRepository vehiclePositionRepository;
+
+    @Mock
     private RouteAssignmentDirectory routeAssignmentDirectory;
 
     @Mock
@@ -69,6 +75,7 @@ class TripQueryServiceTest {
         service = new TripQueryService(
                 tripExecutionRepository,
                 tripStepExecutionRepository,
+                vehiclePositionRepository,
                 routeAssignmentDirectory,
                 routePlanDirectory,
                 currentParticipant,
@@ -88,11 +95,22 @@ class TripQueryServiceTest {
             UUID route1Id = UUID.randomUUID();
             UUID route2Id = UUID.randomUUID();
             UUID driverId = UUID.randomUUID();
+            Instant recordedAt = Instant.parse("2026-12-10T09:05:12Z");
+            Instant receivedAt = Instant.parse("2026-12-10T09:05:13Z");
 
             TripExecutionEntity trip1 = new TripExecutionEntity(
                     trip1Id, assignment1Id, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
             TripExecutionEntity trip2 = new TripExecutionEntity(
                     trip2Id, assignment2Id, TripExecutionStatus.PLANNED, null, null, CREATED_AT.minusSeconds(60));
+            var geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+            VehiclePositionEntity trip1Position = new VehiclePositionEntity(
+                    UUID.randomUUID(),
+                    trip1Id,
+                    geometryFactory.createPoint(new Coordinate(18.6466, 54.352)),
+                    new BigDecimal("63.50"),
+                    SharingState.ENABLED,
+                    recordedAt,
+                    receivedAt);
 
             when(tripExecutionRepository.findAllByOrderByCreatedAtDescIdDesc()).thenReturn(List.of(trip1, trip2));
             when(routeAssignmentDirectory.findByIds(List.of(assignment1Id, assignment2Id)))
@@ -108,6 +126,8 @@ class TripQueryServiceTest {
                             new RouteId(route2Id), sampleRoutePlan(route2Id)));
             when(participantDirectory.findByIds(List.of(new ParticipantId(driverId))))
                     .thenReturn(Map.of(new ParticipantId(driverId), driver(driverId)));
+            when(vehiclePositionRepository.findLatestByTripExecutionIds(List.of(trip1Id, trip2Id)))
+                    .thenReturn(List.of(trip1Position));
 
             // when
             TripListResponse response = service.listTrips(null);
@@ -122,7 +142,12 @@ class TripQueryServiceTest {
                             TripExecutionStatus.IN_PROGRESS,
                             STARTED_AT,
                             null,
-                            null,
+                            new LocationSampleResponse(
+                                    recordedAt,
+                                    receivedAt,
+                                    new TripGeoPointResponse(54.352, 18.6466),
+                                    new BigDecimal("63.50"),
+                                    SharingState.ENABLED),
                             null,
                             driverResponse(driverId),
                             routeSummary(route1Id)));
@@ -139,6 +164,7 @@ class TripQueryServiceTest {
                             driverResponse(driverId),
                             routeSummary(route2Id)));
             verify(routeAssignmentDirectory).findByIds(List.of(assignment1Id, assignment2Id));
+            verify(vehiclePositionRepository).findLatestByTripExecutionIds(List.of(trip1Id, trip2Id));
         }
 
         @Test
@@ -190,7 +216,7 @@ class TripQueryServiceTest {
 
             // then
             assertThat(response.items()).isEmpty();
-            verifyNoInteractions(routeAssignmentDirectory);
+            verifyNoInteractions(routeAssignmentDirectory, vehiclePositionRepository);
         }
     }
 

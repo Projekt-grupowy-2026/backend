@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,5 +28,11 @@ class VehicleLocationController {
     ResponseEntity<LocationSampleResponse> ingestLocation(
             @PathVariable UUID tripId, @Valid @RequestBody LocationIngestionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(vehicleLocationService.recordLocation(tripId, request));
+    }
+
+    @GetMapping("/latest")
+    @PreAuthorize("hasRole('DISPATCHER')")
+    ResponseEntity<LocationSampleResponse> getLatestLocation(@PathVariable UUID tripId) {
+        return ResponseEntity.ok(vehicleLocationService.getLatestLocation(tripId));
     }
 }

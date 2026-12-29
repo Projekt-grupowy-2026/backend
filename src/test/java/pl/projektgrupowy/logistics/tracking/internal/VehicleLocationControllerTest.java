@@ -77,6 +77,115 @@ class VehicleLocationControllerTest {
             // then
             assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
         }
+
+        @Test
+        void shouldReturnUnauthorized_whenLatestLocationRequestHasNoToken() {
+            // when
+            var result = mvc.get().uri("/api/v1/trips/{tripId}/locations/latest", TRIP_ID);
+
+            // then
+            assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+            "driver reading latest location, driver",
+            "client reading latest location, client",
+            "unknown role reading latest location, offline_access"
+        })
+        void shouldReturnForbidden_whenCallerIsNotDispatcherReadingLatestLocation(String description, String role) {
+            // when
+            var result = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", TRIP_ID)
+                    .with(keycloakJwt("user-1", role));
+
+            // then
+            assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    @Nested
+    class GetLatestLocation {
+
+        @Test
+        void shouldReturnLatestLocation_whenDispatcherRequestsLatestLocation() {
+            // given
+            when(vehicleLocationService.getLatestLocation(TRIP_ID))
+                    .thenReturn(new LocationSampleResponse(
+                            Instant.parse("2026-12-10T09:05:12Z"),
+                            Instant.parse("2026-12-10T09:05:13Z"),
+                            new TripGeoPointResponse(54.352, 18.6466),
+                            new BigDecimal("63.50"),
+                            SharingState.DISABLED));
+
+            // when
+            var result = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", TRIP_ID)
+                    .with(keycloakJwt("dispatcher-1", "dispatcher"));
+
+            // then
+            assertThat(result).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                    {
+                      "recordedAt": "2026-12-10T09:05:12Z",
+                      "receivedAt": "2026-12-10T09:05:13Z",
+                      "position": {
+                        "latitude": 54.352,
+                        "longitude": 18.6466
+                      },
+                      "speedKmh": 63.5,
+                      "sharingState": "DISABLED"
+                    }
+                    """);
+        }
+
+        @Test
+        void shouldReturnProblemDetailLocationNotFound_whenTripHasNoRecordedPositions() {
+            // given
+            when(vehicleLocationService.getLatestLocation(TRIP_ID))
+                    .thenThrow(new VehicleLocationNotFoundException(TRIP_ID));
+
+            // when
+            var result = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", TRIP_ID)
+                    .with(keycloakJwt("dispatcher-1", "dispatcher"));
+
+            // then
+            assertThat(result)
+                    .hasStatus(HttpStatus.NOT_FOUND)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .isLenientlyEqualTo("""
+                            {
+                              "status": 404,
+                              "title": "Location Not Found",
+                              "code": "LOCATION_NOT_FOUND"
+                            }
+                            """);
+        }
+
+        @Test
+        void shouldReturnProblemDetailTripNotFound_whenTripDoesNotExistForLatestLocation() {
+            // given
+            when(vehicleLocationService.getLatestLocation(TRIP_ID))
+                    .thenThrow(new TripExecutionNotFoundException(TRIP_ID));
+
+            // when
+            var result = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", TRIP_ID)
+                    .with(keycloakJwt("dispatcher-1", "dispatcher"));
+
+            // then
+            assertThat(result)
+                    .hasStatus(HttpStatus.NOT_FOUND)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .isLenientlyEqualTo("""
+                            {
+                              "status": 404,
+                              "code": "TRIP_NOT_FOUND"
+                            }
+                            """);
+        }
     }
 
     @Nested
