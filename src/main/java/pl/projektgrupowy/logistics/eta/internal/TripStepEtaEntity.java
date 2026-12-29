@@ -63,11 +63,4 @@ class TripStepEtaEntity {
     Instant getCalculatedAt() {
         return calculatedAt;
     }
-
-    void update(Instant estimatedArrivalAt, Integer delayMinutes, DelayStatus delayStatus, Instant calculatedAt) {
-        this.estimatedArrivalAt = estimatedArrivalAt;
-        this.delayMinutes = delayMinutes;
-        this.delayStatus = Objects.requireNonNull(delayStatus, "delayStatus must not be null");
-        this.calculatedAt = Objects.requireNonNull(calculatedAt, "calculatedAt must not be null");
-    }
 }

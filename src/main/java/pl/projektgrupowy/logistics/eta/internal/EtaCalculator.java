@@ -122,7 +122,7 @@ class EtaCalculator {
                                         step.startLatitude(),
                                         step.startLongitude())
                                 <= properties.stopArrivalRadiusMeters();
-                        etaInstant = atStop ? roundToWholeSecond(now, 0.0) : roundToWholeSecond(now, cumulativeSeconds);
+                        etaInstant = roundToWholeSecond(now, cumulativeSeconds);
                         if (atStop) {
                             cumulativeSeconds += plannedStopSeconds;
                         }
