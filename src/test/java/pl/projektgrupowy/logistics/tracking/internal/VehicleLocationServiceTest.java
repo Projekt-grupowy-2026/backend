@@ -22,6 +22,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.PrecisionModel;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -314,6 +317,61 @@ class VehicleLocationServiceTest {
         // when & then
         assertThatThrownBy(() -> service.recordLocation(tripId, request)).isInstanceOf(InvalidLocationException.class);
         verifyNoInteractions(tripExecutionRepository, vehiclePositionRepository, eventPublisher);
+    }
+
+    @Test
+    void shouldReturnLatestLocation_whenTripAndPositionExist() {
+        // given
+        UUID tripId = UUID.randomUUID();
+        var geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+        VehiclePositionEntity entity = new VehiclePositionEntity(
+                UUID.randomUUID(),
+                tripId,
+                geometryFactory.createPoint(new Coordinate(18.6466, 54.352)),
+                new BigDecimal("63.50"),
+                SharingState.DISABLED,
+                RECORDED_AT,
+                FIXED_NOW);
+        when(vehiclePositionRepository.findFirstByTripExecutionIdOrderByRecordedAtDescReceivedAtDescIdDesc(tripId))
+                .thenReturn(Optional.of(entity));
+
+        // when
+        LocationSampleResponse response = service.getLatestLocation(tripId);
+
+        // then
+        assertThat(response)
+                .isEqualTo(new LocationSampleResponse(
+                        RECORDED_AT,
+                        FIXED_NOW,
+                        new TripGeoPointResponse(54.352, 18.6466),
+                        new BigDecimal("63.50"),
+                        SharingState.DISABLED));
+        verifyNoInteractions(tripExecutionRepository);
+    }
+
+    @Test
+    void shouldThrowTripNotFound_whenGettingLatestLocationForMissingTrip() {
+        // given
+        UUID tripId = UUID.randomUUID();
+        when(vehiclePositionRepository.findFirstByTripExecutionIdOrderByRecordedAtDescReceivedAtDescIdDesc(tripId))
+                .thenReturn(Optional.empty());
+        when(tripExecutionRepository.existsById(tripId)).thenReturn(false);
+
+        // when & then
+        assertThatThrownBy(() -> service.getLatestLocation(tripId)).isInstanceOf(TripExecutionNotFoundException.class);
+    }
+
+    @Test
+    void shouldThrowLocationNotFound_whenGettingLatestLocationForTripWithNoSamples() {
+        // given
+        UUID tripId = UUID.randomUUID();
+        when(vehiclePositionRepository.findFirstByTripExecutionIdOrderByRecordedAtDescReceivedAtDescIdDesc(tripId))
+                .thenReturn(Optional.empty());
+        when(tripExecutionRepository.existsById(tripId)).thenReturn(true);
+
+        // when & then
+        assertThatThrownBy(() -> service.getLatestLocation(tripId))
+                .isInstanceOf(VehicleLocationNotFoundException.class);
     }
 
     static Stream<Arguments> inclusiveBoundaryInputs() {

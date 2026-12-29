@@ -221,6 +221,45 @@ class TrackingAccessIsolationIntegrationTest {
             assertThat(driverAOwnLocation).hasStatus(HttpStatus.CREATED);
             assertThat(driverBOwnLocation).hasStatus(HttpStatus.CREATED);
         }
+
+        @Test
+        void shouldDenyLatestLocationRead_whenDriverRequestsOwnOrAnotherDriversTrip() {
+            // given: driver A owns in-progress trip A with a recorded position, driver B owns trip B
+            ParticipantId driverA =
+                    participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
+            ParticipantId driverB =
+                    participantResolver.resolveOrCreate("driver-sub-b", "Driver B", ParticipantRole.DRIVER);
+            UUID routeA = createRoute("Route A");
+            UUID routeB = createRoute("Route B");
+            UUID tripA = assignRouteAndGetTripId(routeA, driverA.value());
+            UUID tripB = assignRouteAndGetTripId(routeB, driverB.value());
+            assertThat(mvc.post()
+                            .uri("/api/v1/trips/{tripId}/start", tripA)
+                            .with(keycloakJwt("driver-sub-a", "driver")))
+                    .hasStatusOk();
+            assertThat(mvc.post()
+                            .uri("/api/v1/trips/{tripId}/locations", tripA)
+                            .with(keycloakJwt("driver-sub-a", "driver"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(LOCATION_PAYLOAD))
+                    .hasStatus(HttpStatus.CREATED);
+
+            // when
+            var driverAReadsOwnLatest = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", tripA)
+                    .with(keycloakJwt("driver-sub-a", "driver"));
+            var driverAReadsTripBLatest = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", tripB)
+                    .with(keycloakJwt("driver-sub-a", "driver"));
+            var dispatcherReadsTripALatest = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", tripA)
+                    .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+
+            // then
+            assertThat(driverAReadsOwnLatest).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(driverAReadsTripBLatest).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(dispatcherReadsTripALatest).hasStatusOk();
+        }
     }
 
     @Nested
@@ -251,6 +290,9 @@ class TrackingAccessIsolationIntegrationTest {
                     .with(keycloakJwt(clientSubject, "client"))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(LOCATION_PAYLOAD);
+            var getLatestLocation = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", tripId)
+                    .with(keycloakJwt(clientSubject, "client"));
             var startStep = mvc.post()
                     .uri("/api/v1/trips/{tripId}/steps/{stepId}/start", tripId, stepId)
                     .with(keycloakJwt(clientSubject, "client"));
@@ -264,6 +306,7 @@ class TrackingAccessIsolationIntegrationTest {
             assertThat(startTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(finishTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(postLocation).hasStatus(HttpStatus.FORBIDDEN);
+            assertThat(getLatestLocation).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(startStep).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(finishStep).hasStatus(HttpStatus.FORBIDDEN);
         }
@@ -285,6 +328,9 @@ class TrackingAccessIsolationIntegrationTest {
             var listTrips = mvc.get().uri("/api/v1/trips").with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
             var getTrip =
                     mvc.get().uri("/api/v1/trips/{tripId}", tripId).with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+            var getLatestLocationWhenEmpty = mvc.get()
+                    .uri("/api/v1/trips/{tripId}/locations/latest", tripId)
+                    .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
             var startTrip = mvc.post()
                     .uri("/api/v1/trips/{tripId}/start", tripId)
                     .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
@@ -306,6 +352,16 @@ class TrackingAccessIsolationIntegrationTest {
             // then
             assertThat(listTrips).hasStatusOk();
             assertThat(getTrip).hasStatusOk();
+            assertThat(getLatestLocationWhenEmpty)
+                    .hasStatus(HttpStatus.NOT_FOUND)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .isLenientlyEqualTo("""
+                            {
+                              "status": 404,
+                              "code": "LOCATION_NOT_FOUND"
+                            }
+                            """);
             assertThat(startTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(finishTrip).hasStatus(HttpStatus.FORBIDDEN);
             assertThat(postLocation).hasStatus(HttpStatus.FORBIDDEN);
@@ -318,7 +374,7 @@ class TrackingAccessIsolationIntegrationTest {
     class UnauthenticatedIsolation {
 
         @Test
-        void shouldReturnUnauthorized_whenUnauthenticatedCallerPostsLocation() {
+        void shouldReturnUnauthorized_whenUnauthenticatedCallerAccessesLocationEndpoints() {
             // given
             ParticipantId driverA =
                     participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
@@ -330,9 +386,11 @@ class TrackingAccessIsolationIntegrationTest {
                     .uri("/api/v1/trips/{tripId}/locations", tripId)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(LOCATION_PAYLOAD);
+            var getLatestLocation = mvc.get().uri("/api/v1/trips/{tripId}/locations/latest", tripId);
 
             // then
             assertThat(postLocation).hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(getLatestLocation).hasStatus(HttpStatus.UNAUTHORIZED);
         }
     }
 

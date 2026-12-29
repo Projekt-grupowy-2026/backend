@@ -10,7 +10,7 @@ record TripMonitoringItemResponse(
         TripExecutionStatus status,
         Instant startedAt,
         Instant completedAt,
-        Object lastPosition,
+        LocationSampleResponse lastPosition,
         Object eta,
         TripDriverResponse driver,
         TripRouteSummaryResponse route) {}

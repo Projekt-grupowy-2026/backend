@@ -28,6 +28,7 @@ class TripQueryService {
 
     private final TripExecutionRepository tripExecutionRepository;
     private final TripStepExecutionRepository tripStepExecutionRepository;
+    private final VehiclePositionRepository vehiclePositionRepository;
     private final RouteAssignmentDirectory routeAssignmentDirectory;
     private final RoutePlanDirectory routePlanDirectory;
     private final CurrentParticipant currentParticipant;
@@ -36,12 +37,14 @@ class TripQueryService {
     TripQueryService(
             TripExecutionRepository tripExecutionRepository,
             TripStepExecutionRepository tripStepExecutionRepository,
+            VehiclePositionRepository vehiclePositionRepository,
             RouteAssignmentDirectory routeAssignmentDirectory,
             RoutePlanDirectory routePlanDirectory,
             CurrentParticipant currentParticipant,
             ParticipantDirectory participantDirectory) {
         this.tripExecutionRepository = tripExecutionRepository;
         this.tripStepExecutionRepository = tripStepExecutionRepository;
+        this.vehiclePositionRepository = vehiclePositionRepository;
         this.routeAssignmentDirectory = routeAssignmentDirectory;
         this.routePlanDirectory = routePlanDirectory;
         this.currentParticipant = currentParticipant;
@@ -72,6 +75,11 @@ class TripQueryService {
                         .map(RouteAssignmentSummary::driverId)
                         .distinct()
                         .toList());
+        List<UUID> tripIds = trips.stream().map(TripExecutionEntity::getId).toList();
+        Map<UUID, LocationSampleResponse> latestPositionsByTripId =
+                vehiclePositionRepository.findLatestByTripExecutionIds(tripIds).stream()
+                        .collect(Collectors.toMap(
+                                VehiclePositionEntity::getTripExecutionId, VehicleLocationService::toResponse));
 
         List<TripMonitoringItemResponse> items = new ArrayList<>(trips.size());
         for (TripExecutionEntity trip : trips) {
@@ -83,7 +91,6 @@ class TripQueryService {
             if (routePlan == null) {
                 continue;
             }
-            // TODO(#15): populate lastPosition once vehicle position ingestion is implemented.
             // TODO(#17): populate eta once ETA lookup SPI is exposed.
             items.add(new TripMonitoringItemResponse(
                     trip.getId(),
@@ -92,7 +99,7 @@ class TripQueryService {
                     trip.getStatus(),
                     trip.getStartedAt(),
                     trip.getCompletedAt(),
-                    null,
+                    latestPositionsByTripId.get(trip.getId()),
                     null,
                     toDriver(drivers.get(assignment.driverId())),
                     new TripRouteSummaryResponse(

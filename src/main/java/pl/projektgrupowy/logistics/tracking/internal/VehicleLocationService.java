@@ -98,13 +98,27 @@ class VehicleLocationService {
                 longitude,
                 saved.getSpeedKmh().doubleValue()));
 
+        return toResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    LocationSampleResponse getLatestLocation(UUID tripId) {
+        return vehiclePositionRepository
+                .findFirstByTripExecutionIdOrderByRecordedAtDescReceivedAtDescIdDesc(tripId)
+                .map(VehicleLocationService::toResponse)
+                .orElseThrow(() -> tripExecutionRepository.existsById(tripId)
+                        ? new VehicleLocationNotFoundException(tripId)
+                        : new TripExecutionNotFoundException(tripId));
+    }
+
+    static LocationSampleResponse toResponse(VehiclePositionEntity entity) {
         return new LocationSampleResponse(
-                saved.getRecordedAt(),
-                saved.getReceivedAt(),
+                entity.getRecordedAt(),
+                entity.getReceivedAt(),
                 new TripGeoPointResponse(
-                        saved.getPosition().getY(), saved.getPosition().getX()),
-                saved.getSpeedKmh(),
-                saved.getSharingState());
+                        entity.getPosition().getY(), entity.getPosition().getX()),
+                entity.getSpeedKmh(),
+                entity.getSharingState());
     }
 
     private void verifyDriverOwnership(UUID tripId, RouteAssignmentSummary assignment) {

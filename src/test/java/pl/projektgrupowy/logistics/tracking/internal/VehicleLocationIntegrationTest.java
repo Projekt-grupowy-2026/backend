@@ -243,6 +243,133 @@ class VehicleLocationIntegrationTest {
                         """);
     }
 
+    @Test
+    void shouldReflectLocationSharingTransitionsInLatestAndTripList_whenDriverTogglesSharingState() {
+        // given
+        ParticipantId driver = participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
+        UUID routeId = createRoute("Sharing toggle route");
+        UUID tripId = assignRouteAndGetTripId(routeId, driver.value());
+        assertThat(mvc.post().uri("/api/v1/trips/{tripId}/start", tripId).with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+
+        // when: dispatcher queries before any sample exists
+        var emptyLatest = mvc.get()
+                .uri("/api/v1/trips/{tripId}/locations/latest", tripId)
+                .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+        var emptyTripList = mvc.get().uri("/api/v1/trips").with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+
+        // then
+        assertThat(emptyLatest)
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "status": 404,
+                          "code": "LOCATION_NOT_FOUND"
+                        }
+                        """);
+        assertThat(emptyTripList).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {
+                  "items": [
+                    {
+                      "id": "%s",
+                      "lastPosition": null
+                    }
+                  ]
+                }
+                """.formatted(tripId));
+
+        // when: driver sends ENABLED sample
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/locations", tripId)
+                        .with(keycloakJwt("driver-sub-a", "driver"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recordedAt": "2026-12-10T09:05:12Z",
+                                  "position": { "latitude": 54.352, "longitude": 18.6466 },
+                                  "speedKmh": 63.5,
+                                  "sharingState": "ENABLED"
+                                }
+                                """))
+                .hasStatus(HttpStatus.CREATED);
+
+        // then: dispatcher sees ENABLED on /locations/latest and /trips
+        assertLatestAndTripListPosition(tripId, "2026-12-10T09:05:12Z", 54.352, 18.6466, 63.5, "ENABLED");
+
+        // when: driver sends DISABLED sample
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/locations", tripId)
+                        .with(keycloakJwt("driver-sub-a", "driver"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recordedAt": "2026-12-10T09:06:12Z",
+                                  "position": { "latitude": 53.501, "longitude": 19.1234 },
+                                  "speedKmh": 0.0,
+                                  "sharingState": "DISABLED"
+                                }
+                                """))
+                .hasStatus(HttpStatus.CREATED);
+
+        // then: dispatcher sees DISABLED on /locations/latest and /trips
+        assertLatestAndTripListPosition(tripId, "2026-12-10T09:06:12Z", 53.501, 19.1234, 0.0, "DISABLED");
+
+        // when: driver resumes sharing by sending ENABLED sample again
+        assertThat(mvc.post()
+                        .uri("/api/v1/trips/{tripId}/locations", tripId)
+                        .with(keycloakJwt("driver-sub-a", "driver"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "recordedAt": "2026-12-10T09:07:12Z",
+                                  "position": { "latitude": 52.2297, "longitude": 21.0122 },
+                                  "speedKmh": 72.25,
+                                  "sharingState": "ENABLED"
+                                }
+                                """))
+                .hasStatus(HttpStatus.CREATED);
+
+        // then: dispatcher sees ENABLED again on /locations/latest and /trips
+        assertLatestAndTripListPosition(tripId, "2026-12-10T09:07:12Z", 52.2297, 21.0122, 72.25, "ENABLED");
+    }
+
+    private void assertLatestAndTripListPosition(
+            UUID tripId, String recordedAt, double latitude, double longitude, double speedKmh, String sharingState) {
+        var latest = mvc.get()
+                .uri("/api/v1/trips/{tripId}/locations/latest", tripId)
+                .with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+        assertThat(latest).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {
+                  "recordedAt": "%s",
+                  "position": { "latitude": %s, "longitude": %s },
+                  "speedKmh": %s,
+                  "sharingState": "%s"
+                }
+                """.formatted(
+                        recordedAt, latitude, longitude, speedKmh, sharingState));
+        assertThat(latest).bodyJson().extractingPath("$.receivedAt").isNotNull();
+
+        var tripList = mvc.get().uri("/api/v1/trips").with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+        assertThat(tripList).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {
+                  "items": [
+                    {
+                      "id": "%s",
+                      "lastPosition": {
+                        "recordedAt": "%s",
+                        "position": { "latitude": %s, "longitude": %s },
+                        "speedKmh": %s,
+                        "sharingState": "%s"
+                      }
+                    }
+                  ]
+                }
+                """.formatted(
+                        tripId, recordedAt, latitude, longitude, speedKmh, sharingState));
+    }
+
     private UUID createRoute(String name) {
         var created = mvc.post()
                 .uri("/api/v1/routes")
