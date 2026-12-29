@@ -724,6 +724,8 @@ paths:
                 delayMinutes: 0
                 delayStatus: ON_TIME
                 calculatedAt: '2026-12-10T09:05:13Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

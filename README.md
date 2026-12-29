@@ -46,7 +46,7 @@ Startuje PostgreSQL 18 + PostGIS na `127.0.0.1:5432` (bazy `logistics` i `keyclo
 ./gradlew bootRun
 ```
 
-Aplikacja nasłuchuje na `http://localhost:8080`. `spring-boot-docker-compose` podłącza ją do bazy z `compose.yaml`, migracje Flyway (`V1`–`V7`) uruchamiają się automatycznie przy starcie, Hibernate waliduje schemat (`ddl-auto: validate`), a JWT są weryfikowane względem `http://localhost:8280/realms/logistics` (inny adres: zmienna `KEYCLOAK_ISSUER_URI`).
+Aplikacja nasłuchuje na `http://localhost:8080`. `spring-boot-docker-compose` podłącza ją do bazy z `compose.yaml`, migracje Flyway (`V1`–`V8`) uruchamiają się automatycznie przy starcie, Hibernate waliduje schemat (`ddl-auto: validate`), a JWT są weryfikowane względem `http://localhost:8280/realms/logistics` (inny adres: zmienna `KEYCLOAK_ISSUER_URI`).
 
 Dla lokalnego frontendu (CORS dla `http://localhost:3000` i `http://localhost:5173`) oraz Swagger UI uruchom aplikację z profilem `local`:
 
