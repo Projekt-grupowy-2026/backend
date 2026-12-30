@@ -76,7 +76,6 @@ Jedynym źródłem prawdy dla autoryzacji pozostaje token JWT z Keycloak; kolumn
 | `planned_end_at` | `TIMESTAMPTZ` | planowany czas zakończenia trasy, NULL jeśli nieustalony |
 | `end_point_name` | `TEXT` | NOT NULL |
 | `end_point` | `GEOGRAPHY(POINT, 4326)` | NOT NULL |
-
 | `created_by_participant_id` | `UUID` | NOT NULL, FK do `participant(id)` |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL |
@@ -101,7 +100,7 @@ Tworzenie planu przyjmuje listę punktów. Geometria odcinków, odległość i o
 | `step_id` | `UUID` | PK; część złożonego FK do `route_step(id, step_type)` |
 | `step_type` | `TEXT` | CHECK `step_type = 'SEGMENT'`; część złożonego FK |
 | `path` | `GEOGRAPHY(LINESTRING, 4326)` | NOT NULL; odcinek prosty w MVP |
-| `planned_distance_m` | `NUMERIC` | NOT NULL, CHECK > 0; wyliczana przez backend |
+| `planned_distance_m` | `NUMERIC(12, 2)` | NOT NULL, CHECK > 0; wyliczana przez backend |
 | `planned_duration_seconds` | `INTEGER` | NOT NULL, CHECK > 0; szacowana przez backend |
 | `planned_arrival_at` | `TIMESTAMPTZ` | planowany czas dotarcia, jeśli został wyznaczony |
 

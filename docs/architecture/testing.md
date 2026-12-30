@@ -12,11 +12,11 @@ Tests sit in the same package as the class under test. Shared test helpers belon
 |---|---|---|---|
 | Spring Modulith boundaries and allowed dependencies | `ModularityTest` (`ApplicationModules.verify()`) | `ModularityTest` | exists |
 | Default-deny `@RestController` security policy (`@PreAuthorize("denyAll()")` + per-handler `@PreAuthorize`) | plain architectural unit test (no Spring) | `ControllerSecurityPolicyTest` | exists |
-| Domain logic, ETA calculations, delay rules, status transitions, service-level access decisions | plain unit test (no Spring) | `<Class>Test` | ready |
-| Routing, status codes, `@Valid` binding, Problem Details, `401`/`403`, role policies | web slice (`@WebMvcTest` / `@WebSliceTest`) | `<Controller>Test` | ready |
-| Custom JPQL / native PostGIS SQL (`ST_Distance`), locks, DB constraints | repository integration test (PostGIS Testcontainers) | `<Repository>IntegrationTest` | ready |
-| `client` read-scope isolation, `driver` trip/route ownership, HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Scope>IsolationIntegrationTest`, `<Flow>FlowIntegrationTest` | ready |
-| Cross-module event publication (`tracking` → `eta`) | Spring Modulith `@ApplicationModuleTest` + `Scenario` | `<Module>ModuleIntegrationTest` | add with first event listener test |
+| Domain logic, ETA calculations, delay rules, status transitions, service-level access decisions | plain unit test (no Spring) | `<Class>Test` | exists |
+| Routing, status codes, `@Valid` binding, Problem Details, `401`/`403`, role policies, OpenAPI exposure (`OpenApiExposureTest`) | web slice (`@WebMvcTest` / `@WebSliceTest`) | `<Controller>Test` | exists |
+| Custom JPQL / native PostGIS SQL (`ST_Distance`), locks, DB constraints | repository integration test (PostGIS Testcontainers) | `<Repository>IntegrationTest` | exists |
+| `driver` trip/route ownership, `client` isolation (post-MVP for `client` delivery endpoints), HTTP E2E flows, concurrency, idempotency | application integration test (`@SpringBootTest` + PostGIS Testcontainers) | `<Subject>IntegrationTest`, `<Scope>IsolationIntegrationTest`, `<Flow>FlowIntegrationTest` | exists |
+| Cross-module event publication (`planning` → `tracking` → `eta`, e.g. `TripCreated`, `VehiclePositionRecorded`) | `@ApplicationIntegrationTest` + `Awaitility` (or `@ApplicationModuleTest` + `Scenario`) | `<Module>ModuleIntegrationTest` | exists (`EtaModuleIntegrationTest`) |
 
 Never use H2 to test PostGIS queries (`docs/adr/0001-stack-technologiczny.md`): H2 does not implement PostGIS spatial types or functions. A test touching PostgreSQL/PostGIS uses Testcontainers and ends in `IntegrationTest`; never configure an ad-hoc datasource or bare `@SpringBootTest` without a shared container setup.
 
@@ -49,7 +49,7 @@ Gradle splits tests into fast Docker-free unit/slice tests (`./gradlew test`, ex
 
 - Pass `Clock.fixed(...)` to domain code under test; never rely on zero-argument `Instant.now()` / `LocalDateTime.now()`.
 - Use IDs returned by persistence rather than asserting generated ID values.
-- No `Thread.sleep`, no `@TestMethodOrder`, no shared mutable static state. For async Modulith events use `Scenario` or Awaitility (when added).
+- No `Thread.sleep`, no `@TestMethodOrder`, no shared mutable static state. For async Modulith events use `Scenario` or `Awaitility` (as in `EtaModuleIntegrationTest`).
 - A flaky test is a bug: fix it or mark `@Disabled("flaky: #<issue>")` linked to a GitHub issue. Never add CI retries to hide flakiness.
 
 ## 6. Style and assertions

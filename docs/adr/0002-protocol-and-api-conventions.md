@@ -1,6 +1,6 @@
 # ADR 0002: Protokół przesyłania lokalizacji i konwencje API
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Data:** 2026-12-10
 
 ## Kontekst
@@ -30,8 +30,8 @@ WebSocket i Server-Sent Events nie są wykorzystywane w MVP. Polling jest wystar
 - **Wersjonowanie:** wszystkie endpointy aplikacji używają prefiksu `/api/v1`. Zmiana niekompatybilna wymaga nowej wersji ścieżki.
 - **Zasoby:** nazwy zasobów są małymi literami i w liczbie mnogiej, a identyfikatory występują w segmentach ścieżki.
 - **Identyfikatory:** identyfikatory zasobów mają format UUID.
-- **JSON:** nazwy pól zapisujemy w `camelCase`, wartości enum wielkimi literami.
-- **Czas:** znaczniki czasu są przesyłane jako ISO 8601 / RFC 3339 z jawnym przesunięciem strefy; preferowany jest UTC z `Z`. W bazie używamy `TIMESTAMPTZ`.
+- **JSON:** nazwy pól zapisujemy w `camelCase`, wartości enum wielkimi literami; nieznane pola w żądaniach są odrzucane (`fail-on-unknown-properties: true`, odpowiedź `400 MALFORMED_REQUEST`).
+- **Czas:** znaczniki czasu są przesyłane jako ISO 8601 / RFC 3339 z jawnym przesunięciem strefy; preferowany jest UTC z `Z`. W bazie używamy `TIMESTAMPTZ`. Próbki lokalizacji z `recordedAt` wykraczającym w przyszłość ponad `tracking.future-timestamp-tolerance` (domyślnie `5s`) są odrzucane (`400 VALIDATION_ERROR`).
 - **Współrzędne:** wejściowy punkt może być przekazany jako `latitude` i `longitude` w układzie WGS 84. W bazie jest mapowany na PostGIS `geography(Point, 4326)`.
 - **Uwierzytelnianie:** chronione endpointy wymagają tokenu Bearer JWT z Keycloak, z walidacją wystawcy i audience `logistics-backend`. Role `dispatcher`, `driver` i `client` pochodzą z Keycloak. Kontrola roli nie zastępuje sprawdzenia właściciela zasobu.
 - **Status planu trasy:** plan ma status `DRAFT` albo `ASSIGNED`. Szczegółowy cykl życia realizacji przejazdu i kroków (`PLANNED → IN_PROGRESS → COMPLETED`), w tym warunek zakończenia przejazdu, opisuje dokument domenowy `docs/architecture/domain.md`; nie jest on częścią tego ADR.
