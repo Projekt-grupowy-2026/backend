@@ -34,6 +34,7 @@ import pl.projektgrupowy.logistics.access.ParticipantResolver;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.testsupport.ApplicationIntegrationTest;
 import pl.projektgrupowy.logistics.tracking.TripCompleted;
+import pl.projektgrupowy.logistics.tracking.TripCreated;
 import pl.projektgrupowy.logistics.tracking.TripId;
 import pl.projektgrupowy.logistics.tracking.TripStarted;
 import pl.projektgrupowy.logistics.tracking.TripStepCompleted;
@@ -61,6 +62,60 @@ class EtaModuleIntegrationTest {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
+
+    @Test
+    void shouldInitializeUnknownEtaEntries_whenRouteIsAssignedAndTripIsPlanned() {
+        // given
+        ParticipantId driver = participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
+        Instant plannedStartAt = clock.instant().plus(Duration.ofMinutes(30)).truncatedTo(ChronoUnit.SECONDS);
+        UUID routeId = createMultiStopRoute("Planned ETA route", plannedStartAt);
+
+        // when
+        UUID tripId = assignRouteAndGetTripId(routeId, driver.value());
+
+        // then: TripCreated initializes UNKNOWN ETAs for all ordered route steps while trip is PLANNED
+        awaitEventCompleted(TripCreated.class, 1);
+
+        List<UUID> stepIds = orderedStepIds(tripId);
+        assertThat(stepIds).hasSize(3);
+
+        var etaResponse = mvc.get()
+                .uri("/api/v1/trips/{tripId}/eta", tripId)
+                .with(keycloakJwt("dispatcher-sub-1", "dispatcher"))
+                .exchange();
+        assertThat(etaResponse).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                [
+                  { "tripId": "%s", "routeStepId": "%s", "estimatedArrivalAt": null, "delayMinutes": null, "delayStatus": "UNKNOWN" },
+                  { "tripId": "%s", "routeStepId": "%s", "estimatedArrivalAt": null, "delayMinutes": null, "delayStatus": "UNKNOWN" },
+                  { "tripId": "%s", "routeStepId": "%s", "estimatedArrivalAt": null, "delayMinutes": null, "delayStatus": "UNKNOWN" }
+                ]
+                """.formatted(
+                        tripId, stepIds.get(0), tripId, stepIds.get(1), tripId, stepIds.get(2)));
+        assertThat(etaResponse)
+                .bodyJson()
+                .extractingPath("$[*].routeStepId")
+                .isEqualTo(stepIds.stream().map(UUID::toString).toList());
+
+        var tripsResponse = mvc.get().uri("/api/v1/trips").with(keycloakJwt("dispatcher-sub-1", "dispatcher"));
+        assertThat(tripsResponse).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                {
+                  "items": [
+                    {
+                      "id": "%s",
+                      "status": "PLANNED",
+                      "eta": {
+                        "tripId": "%s",
+                        "routeStepId": "%s",
+                        "estimatedArrivalAt": null,
+                        "delayMinutes": null,
+                        "delayStatus": "UNKNOWN"
+                      }
+                    }
+                  ]
+                }
+                """.formatted(
+                        tripId, tripId, stepIds.get(0)));
+    }
 
     @Test
     void shouldRecalculateAndExposeEtaAcrossTripLifecycle_whenTrackingEventsArePublished() {
