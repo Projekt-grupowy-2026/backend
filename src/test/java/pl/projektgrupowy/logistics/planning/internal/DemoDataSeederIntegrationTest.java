@@ -71,7 +71,8 @@ class DemoDataSeederIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM trip_step_execution")).isEqualTo(10L);
 
         // and: routes are visible through the dispatcher API with stops and assigned drivers
-        var routesResult = mvc.get().uri("/api/v1/routes").with(keycloakJwt("demo-dispatcher-1", "dispatcher"));
+        var routesResult =
+                mvc.get().uri("/api/v1/routes").with(keycloakJwt(DemoDataSeeder.DEMO_DISPATCHER_SUBJECT, "dispatcher"));
         assertThat(routesResult).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 {
                   "totalItems": 2,
@@ -81,14 +82,72 @@ class DemoDataSeederIntegrationTest {
                       "status": "ASSIGNED",
                       "startPointName": "Gdansk Glowny",
                       "endPointName": "Gdynia Glowna",
-                      "driver": { "displayName": "Piotr Zielinski (Demo)" }
+                      "driver": { "displayName": "Piotr Zielinski" }
                     },
                     {
                       "name": "Demo Scenario A: Port A - Warehouse B - Warehouse C - Port A",
                       "status": "ASSIGNED",
                       "startPointName": "Port Gdansk (A)",
                       "endPointName": "Port Gdansk (A)",
-                      "driver": { "displayName": "Jan Nowak (Demo)" }
+                      "driver": { "displayName": "Jan Nowak" }
+                    }
+                  ]
+                }
+                """);
+
+        // and: GET /api/v1/drivers returns exactly the two demo drivers without duplicates
+        var driversResult = mvc.get()
+                .uri("/api/v1/drivers")
+                .with(keycloakJwt(DemoDataSeeder.DEMO_DISPATCHER_SUBJECT, "dispatcher"))
+                .exchange();
+        assertThat(driversResult)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(2);
+        assertThat(driversResult).bodyJson().isLenientlyEqualTo("""
+                [
+                  { "displayName": "Jan Nowak" },
+                  { "displayName": "Piotr Zielinski" }
+                ]
+                """);
+
+        // and: each demo driver sees only their own assigned scenario
+        var driver1Routes = mvc.get()
+                .uri("/api/v1/driver/routes")
+                .with(keycloakJwt(DemoDataSeeder.DEMO_DRIVER_1_SUBJECT, "driver"))
+                .exchange();
+        assertThat(driver1Routes)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items.length()")
+                .isEqualTo(1);
+        assertThat(driver1Routes).bodyJson().isLenientlyEqualTo("""
+                {
+                  "items": [
+                    {
+                      "tripStatus": "PLANNED",
+                      "route": { "name": "Demo Scenario A: Port A - Warehouse B - Warehouse C - Port A" }
+                    }
+                  ]
+                }
+                """);
+
+        var driver2Routes = mvc.get()
+                .uri("/api/v1/driver/routes")
+                .with(keycloakJwt(DemoDataSeeder.DEMO_DRIVER_2_SUBJECT, "driver"))
+                .exchange();
+        assertThat(driver2Routes)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items.length()")
+                .isEqualTo(1);
+        assertThat(driver2Routes).bodyJson().isLenientlyEqualTo("""
+                {
+                  "items": [
+                    {
+                      "tripStatus": "PLANNED",
+                      "route": { "name": "Demo Scenario B: Gdansk - Sopot - Gdynia Bus Line" }
                     }
                   ]
                 }

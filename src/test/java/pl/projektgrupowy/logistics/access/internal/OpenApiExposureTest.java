@@ -22,6 +22,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import pl.projektgrupowy.logistics.OpenApiConfiguration;
 
 class OpenApiExposureTest {
 
@@ -76,7 +77,7 @@ class OpenApiExposureTest {
     @Nested
     @ActiveProfiles("local")
     @WebMvcTest(CurrentParticipantController.class)
-    @Import({SecurityConfiguration.class, SecurityContextCurrentParticipant.class})
+    @Import({SecurityConfiguration.class, SecurityContextCurrentParticipant.class, OpenApiConfiguration.class})
     @ImportAutoConfiguration({
         SpringDocConfiguration.class,
         SpringDocConfigProperties.class,
@@ -100,6 +101,35 @@ class OpenApiExposureTest {
 
             // then
             assertThat(result).hasStatusOk().bodyText().contains("\"openapi\"", "/api/v1/me");
+        }
+
+        @Test
+        void shouldIncludeApiMetadataAndBearerSecurityScheme_whenRequestingApiDocsInLocalProfile() {
+            // when
+            var result = mvc.get().uri("/v3/api-docs");
+
+            // then
+            assertThat(result).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                    {
+                      "info": {
+                        "title": "Logistics Backend API",
+                        "version": "1.6.0",
+                        "description": "REST API for route planning, driver assignments, live GPS tracking, and ETA calculation."
+                      },
+                      "security": [
+                        { "bearerAuth": [] }
+                      ],
+                      "components": {
+                        "securitySchemes": {
+                          "bearerAuth": {
+                            "type": "http",
+                            "scheme": "bearer",
+                            "bearerFormat": "JWT"
+                          }
+                        }
+                      }
+                    }
+                    """);
         }
 
         @Test

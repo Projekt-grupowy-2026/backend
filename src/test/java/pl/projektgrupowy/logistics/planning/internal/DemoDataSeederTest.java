@@ -58,11 +58,13 @@ class DemoDataSeederTest {
         UUID routeBId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
 
         when(participantResolver.resolveOrCreate(
-                        "demo-dispatcher-1", "Anna Kowalska (Demo)", ParticipantRole.DISPATCHER))
+                        DemoDataSeeder.DEMO_DISPATCHER_SUBJECT, "Anna Kowalska", ParticipantRole.DISPATCHER))
                 .thenReturn(dispatcherId);
-        when(participantResolver.resolveOrCreate("demo-driver-1", "Jan Nowak (Demo)", ParticipantRole.DRIVER))
+        when(participantResolver.resolveOrCreate(
+                        DemoDataSeeder.DEMO_DRIVER_1_SUBJECT, "Jan Nowak", ParticipantRole.DRIVER))
                 .thenReturn(driver1Id);
-        when(participantResolver.resolveOrCreate("demo-driver-2", "Piotr Zielinski (Demo)", ParticipantRole.DRIVER))
+        when(participantResolver.resolveOrCreate(
+                        DemoDataSeeder.DEMO_DRIVER_2_SUBJECT, "Piotr Zielinski", ParticipantRole.DRIVER))
                 .thenReturn(driver2Id);
         when(routePlanRepository.existsByName(DemoDataSeeder.SCENARIO_A_NAME)).thenReturn(false);
         when(routePlanRepository.existsByName(DemoDataSeeder.SCENARIO_B_NAME)).thenReturn(false);
@@ -122,11 +124,13 @@ class DemoDataSeederTest {
     void shouldSkipCreatingAndAssigningRoutes_whenDemoRoutesAlreadyExist() {
         // given
         when(participantResolver.resolveOrCreate(
-                        "demo-dispatcher-1", "Anna Kowalska (Demo)", ParticipantRole.DISPATCHER))
+                        DemoDataSeeder.DEMO_DISPATCHER_SUBJECT, "Anna Kowalska", ParticipantRole.DISPATCHER))
                 .thenReturn(new ParticipantId(UUID.randomUUID()));
-        when(participantResolver.resolveOrCreate("demo-driver-1", "Jan Nowak (Demo)", ParticipantRole.DRIVER))
+        when(participantResolver.resolveOrCreate(
+                        DemoDataSeeder.DEMO_DRIVER_1_SUBJECT, "Jan Nowak", ParticipantRole.DRIVER))
                 .thenReturn(new ParticipantId(UUID.randomUUID()));
-        when(participantResolver.resolveOrCreate("demo-driver-2", "Piotr Zielinski (Demo)", ParticipantRole.DRIVER))
+        when(participantResolver.resolveOrCreate(
+                        DemoDataSeeder.DEMO_DRIVER_2_SUBJECT, "Piotr Zielinski", ParticipantRole.DRIVER))
                 .thenReturn(new ParticipantId(UUID.randomUUID()));
         when(routePlanRepository.existsByName(DemoDataSeeder.SCENARIO_A_NAME)).thenReturn(true);
         when(routePlanRepository.existsByName(DemoDataSeeder.SCENARIO_B_NAME)).thenReturn(true);
