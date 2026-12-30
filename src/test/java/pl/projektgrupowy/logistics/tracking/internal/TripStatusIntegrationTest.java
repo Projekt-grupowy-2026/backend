@@ -116,7 +116,6 @@ class TripStatusIntegrationTest {
                       "status": "IN_PROGRESS",
                       "completedAt": null,
                       "lastPosition": null,
-                      "eta": null,
                       "driver": { "id": "%s", "displayName": "Driver A" },
                       "route": {
                         "id": "%s",
