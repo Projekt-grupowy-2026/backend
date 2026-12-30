@@ -202,9 +202,6 @@ class PlanningAccessIsolationIntegrationTest {
                     }
                     """);
         }
-
-        // TODO(#15): verify client A cannot read client B's live location or location history once tracking endpoints
-        // land.
     }
 
     private UUID createRoute(String name) {
