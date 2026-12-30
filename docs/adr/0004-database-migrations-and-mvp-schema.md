@@ -1,6 +1,6 @@
 # ADR 0004: Migracje bazy danych i początkowy model MVP
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Data:** 2026-12-10
 
 ## Kontekst
@@ -18,7 +18,7 @@ Pełna lista tabel, kolumn, indeksów i ograniczeń jest dokumentacją rozwijan�
 - Migracje są dopisywane, a nie edytowane po wdrożeniu do współdzielonego środowiska.
 - Hibernate działa z `ddl-auto: validate`; nie tworzy ani nie aktualizuje schematu.
 - Rozszerzenie PostGIS musi być dostępne przed uruchomieniem migracji. Obecny bootstrap Dockera już je włącza.
-- Tabela Spring Modulith `event_publication` otrzymuje jawną migrację Flyway. Nie polegamy na automatycznym tworzeniu schematu przez starter przy `ddl-auto: validate`. DDL musi odpowiadać wersji `spring-modulith-starter-jpa` używanej w projekcie (2.1.3); test integracyjny ma potwierdzać start aplikacji oraz zapis i oznaczanie publikacji zdarzeń.
+- Tabela Spring Modulith `event_publication` otrzymuje jawną migrację Flyway. Nie polegamy na automatycznym tworzeniu schematu przez starter przy `ddl-auto: validate`. DDL odpowiada wersji `spring-modulith-starter-jpa` używanej w projekcie (`2.2.0`, zgodnie z [ADR 0005](0005-aktualizacja-spring-boot-4-2.md)); test integracyjny potwierdza start aplikacji oraz zapis i oznaczanie publikacji zdarzeń.
 
 ### 2. Podział migracji między moduły
 

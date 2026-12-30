@@ -5,12 +5,14 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 ## Repository map
 
 - `docs/README.md` — domain responsibilities, roles, and core transport scenarios.
-- `docs/adr/` — architecture decision records (`0000-template.md` for new ADRs; `0001-stack-technologiczny.md` for the accepted stack).
-- `docs/architecture/` — living architecture guides (`modules.md`, `database.md`, `testing.md`); update them when module contracts, schema rules, or test infrastructure change.
-- `src/main/java/pl/projektgrupowy/logistics/` — Spring Modulith application; one top-level package per module (`access`, `planning`, `tracking`, `eta`).
-- `src/main/resources/application.yaml` — Spring Boot and local Docker Compose configuration.
+- `docs/zakres-systemu.md` — baseline MVP and full-application scope definition (in Polish).
+- `docs/plan-realizacji-mvp.md` — 8-stage MVP delivery plan and schedule across web, backend, and mobile (in Polish).
+- `docs/adr/` — architecture decision records (`0000-template.md` for new ADRs; accepted ADRs `0001`–`0005`).
+- `docs/architecture/` — living architecture guides (`modules.md`, `database.md`, `domain.md`, `eta.md`, `testing.md`); update them when module contracts, schema rules, or test infrastructure change.
+- `src/main/java/pl/projektgrupowy/logistics/` — Spring Modulith application; one top-level package per module (`access`, `planning`, `tracking`, `eta`), plus root-level `OpenApiConfiguration` (`@Profile("local")`) and `GlobalExceptionHandler`.
+- `src/main/resources/application.yaml` — Spring Boot and local Docker Compose configuration (including strict Jackson `fail-on-unknown-properties: true`, `route-planning.default-average-speed-kmh`, `tracking.future-timestamp-tolerance`, and `eta.*` properties).
 - `src/test/` — automated tests; follow `docs/architecture/testing.md` before writing or changing any test.
-- `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3 (`docker/postgres/`), Keycloak 26.8.2 (`docker/keycloak/realms/logistics-realm.json`), and local token helper (`docker/keycloak/token.sh`).
+- `compose.yaml` and `docker/` — local PostgreSQL 18.7 + PostGIS 3 (`docker/postgres/`), Keycloak 26.8.4-2 (`docker/keycloak/realms/logistics-realm.json`), and local token helper (`docker/keycloak/token.sh`).
 - `.github/workflows/ci.yml` — CI pipeline; `.github/dependabot.yml` — weekly dependency updates (Gradle, Docker, GitHub Actions) that stay within the ADR 0001 version lines.
 - `.agents/skills/github-issue/SKILL.md` (symlinked at `.claude/skills/github-issue`) — workflow for creating GitHub issues and updating Project #2.
 
@@ -29,7 +31,7 @@ CI-verified commands:
 - `./gradlew spotlessApply --no-daemon` — reformats sources in place. Run it before every commit.
 
 Local Docker Compose commands (verified against local Docker):
-- `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.2 on `127.0.0.1:8280` (realm `logistics`).
+- `docker compose up -d --build --wait` — builds and starts the `logistics-backend` Compose stack: PostgreSQL 18.7 + PostGIS 3 on `127.0.0.1:5432` (databases `logistics` with PostGIS and `keycloak` without PostGIS) and Keycloak 26.8.4-2 on `127.0.0.1:8280` (realm `logistics`).
 - `docker compose down -v` — stops the stack and removes volumes for a clean re-import of the database and Keycloak realm.
 - `./docker/keycloak/token.sh [username] [client_id]` — prints a local dev JWT from Keycloak (defaults: `dispatcher1`, `frontend-web`).
 - `SPRING_PROFILES_ACTIVE=local ./gradlew bootRun` (or `./gradlew bootRun --args='--spring.profiles.active=local'`) — starts the backend with the `local` profile, which enables OpenAPI docs (`/v3/api-docs`), Swagger UI (`/swagger-ui.html`, `/swagger-ui/index.html`), and CORS for `http://localhost:3000` and `http://localhost:5173`. OpenAPI/Swagger and cross-origin access are disabled by default in non-local profiles (configure `CORS_ALLOWED_ORIGINS` if needed).
@@ -43,9 +45,9 @@ CI (`.github/workflows/ci.yml`) runs `./gradlew check --no-daemon` on pull reque
 The rules below combine enforced code boundaries with accepted `docs/adr/0001-stack-technologiczny.md` and `docs/adr/0005-aktualizacja-spring-boot-4-2.md` and apply to all new code.
 
 - **Modules and enforced DAG:** `access` ← `planning` ← `tracking` ← `eta` (`@ApplicationModule(allowedDependencies = ...)` in each module's `package-info.java`, verified by `ModularityTest`). Root package types are the public API; implementation stays under `<module>.internal`. Never import another module's `internal` package. See `docs/architecture/modules.md`.
-- **Inter-module communication:** `tracking` will publish application events after persisting position or trip events; `eta` will react via listeners backed by the Spring Modulith JPA event publication registry. Modules do not call each other's repositories directly.
+- **Inter-module communication:** `planning` publishes `RouteAssigned`; `tracking` persists trip executions and GPS samples and publishes application events (`TripCreated`, `TripStarted`, `TripCompleted`, `TripStepStarted`, `TripStepCompleted`, `VehiclePositionRecorded`); `eta` reacts via `@ApplicationModuleListener` backed by the Spring Modulith JPA event publication registry. Modules do not call each other's repositories directly.
 - **Database and spatial data:** WGS 84 `geography(Point, 4326)` for vehicle positions and stops, `geography(LineString, 4326)` for route segments, mapped via Hibernate Spatial (JTS) and measured with PostGIS (`ST_Distance`). Do not store coordinates as separate `latitude`/`longitude` columns or JSON. See `docs/architecture/database.md`.
-- **Authentication and authorization:** Backend acts as an OAuth2 Resource Server (`access.internal.SecurityConfiguration`) validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks.
+- **Authentication and authorization:** Backend acts as an OAuth2 Resource Server (`access.internal.SecurityConfiguration`) validating Keycloak JWTs (issuer, audience `logistics-backend`, signature). Realm roles are `dispatcher`, `driver`, `client`. Never use the legacy Keycloak Spring Boot adapter, and never store passwords in the application database. The rule that a `client` only sees their own delivery is enforced by backend queries in addition to role checks (client delivery endpoints are post-MVP; in MVP `client` is rejected on dispatcher and driver endpoints).
 - **Domain time:** Inject `java.time.Clock` for domain time calculations (ETA, delays, trip timestamps); avoid zero-argument `Instant.now()` / `LocalDateTime.now()`.
 - **Tests:** Follow `docs/architecture/testing.md` (single source of truth for test layers, conventions, determinism, and review checklist).
 - **ADRs:** Patch upgrades within accepted minor lines (`4.2.x`, `2.2.x`, `26.8.x`) do not require a new ADR; crossing a minor or major line, or introducing a new architectural decision, requires a new ADR under `docs/adr/` (`docs/adr/0000-template.md`). Never edit an accepted ADR to change a decision.

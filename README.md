@@ -4,12 +4,22 @@ Serwer aplikacji logistycznej – centralny element systemu wspomagającego plan
 
 ## Za co odpowiada
 
+W zakresie **MVP**:
 - Przechowywanie planów tras (odcinki i postoje) oraz danych transportowych.
-- Odbieranie lokalizacji GPS i prędkości z aplikacji mobilnej kierowcy.
-- Aktualizowanie statusów realizacji tras, odcinków i postojów.
-- Obliczanie przewidywanego czasu przyjazdu (ETA) do kolejnych punktów trasy.
-- Udostępnianie danych aplikacji webowej (dyspozytor, klient) i mobilnej (kierowca) poprzez API.
-- Kontrola dostępu – klient widzi wyłącznie informacje o swoim przejeździe.
+- Przypisanie trasy do kierowcy oraz zarządzanie cyklem życia przejazdu i kolejnych kroków (`PLANNED` → `IN_PROGRESS` → `COMPLETED`).
+- Odbieranie próbek lokalizacji GPS, prędkości i stanu udostępniania (`sharingState`) z aplikacji mobilnej kierowcy (`POST /api/v1/trips/{tripId}/locations`).
+- Udostępnianie ostatniej znanej lokalizacji (`GET /api/v1/trips/{tripId}/locations/latest`) oraz monitorowanie przejazdów przez dyspozytora.
+- Obliczanie przewidywanego czasu przyjazdu (ETA) dla każdego kroku trasy (z inicjalizacją wpisów `UNKNOWN` przez zdarzenie `TripCreated` po utworzeniu przejazdu `PLANNED`).
+- Uwierzytelnianie Keycloak JWT i kontrola ról (`dispatcher`, `driver`, `client` — w MVP rola `client` istnieje w Keycloak i jest odrzucana `403 Forbidden` na endpointach dyspozytora i kierowcy).
+
+W zakresie **post-MVP (pełna aplikacja)**:
+- Dedykowany panel i endpointy klienta (`client` widzi wyłącznie własne dostawy).
+- Historia lokalizacji GPS (`GET /trips/{id}/locations`).
+- Czas zdarzenia `occurredAt` do synchronizacji po krótkotrwałej utraty połączenia (offline).
+- Cofanie przypisania kierowcy (`revoke`).
+- Dedykowane typy postojów (np. przystanek autobusowy `BUS_STOP`) oraz routing po sieci drogowej.
+
+Pełny podział zakresu projektu opisuje [docs/zakres-systemu.md](docs/zakres-systemu.md), a harmonogram wdrożenia — [docs/plan-realizacji-mvp.md](docs/plan-realizacji-mvp.md).
 
 ## Powiązane repozytoria
 
@@ -18,11 +28,14 @@ Serwer aplikacji logistycznej – centralny element systemu wspomagającego plan
 
 ## Dokumentacja
 
-Szczegółowy opis roli repozytorium w projekcie znajduje się w katalogu [`docs/`](docs/).
+Szczegółowy opis roli repozytorium w projekcie znajduje się w katalogu [`docs/`](docs/):
+
+- [docs/zakres-systemu.md](docs/zakres-systemu.md) – bazowy zakres MVP oraz pełnej aplikacji.
+- [docs/plan-realizacji-mvp.md](docs/plan-realizacji-mvp.md) – 8-etapowy plan i harmonogram realizacji MVP.
 
 ## Stack technologiczny
 
-[ADR 0001](docs/adr/0001-stack-technologiczny.md), [ADR 0005](docs/adr/0005-aktualizacja-spring-boot-4-2.md): Gradle, Java 25, Spring Boot 4.2.x, PostgreSQL 18 z PostGIS, Keycloak, Spring Modulith 2.2.x.
+[ADR 0001](docs/adr/0001-stack-technologiczny.md), [ADR 0005](docs/adr/0005-aktualizacja-spring-boot-4-2.md): Gradle, Java 25, Spring Boot 4.2.x, PostgreSQL 18 z PostGIS, Keycloak 26.8.4-2, Spring Modulith 2.2.x.
 
 ## Uruchomienie lokalne (runbook)
 
@@ -38,7 +51,7 @@ Szczegółowy opis roli repozytorium w projekcie znajduje się w katalogu [`docs
 docker compose up -d --build --wait
 ```
 
-Startuje PostgreSQL 18 + PostGIS na `127.0.0.1:5432` (bazy `logistics` i `keycloak`) oraz Keycloak 26.8 na `http://localhost:8280` (realm `logistics`, konsola admina: `admin` / `admin`).
+Startuje PostgreSQL 18 + PostGIS na `127.0.0.1:5432` (bazy `logistics` i `keycloak`) oraz Keycloak `26.8.4-2` na `http://localhost:8280` (realm `logistics`, konsola admina: `admin` / `admin`).
 
 ### 2. Aplikacja
 
@@ -54,6 +67,8 @@ Dla lokalnego frontendu (CORS dla `http://localhost:3000` i `http://localhost:51
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
 
+> **Uwagi o walidacji i logowaniu:** Deserializacja JSON odrzuca nieznane pola (`spring.jackson.deserialization.fail-on-unknown-properties: true`, błąd `400 MALFORMED_REQUEST`), a próbki GPS z `recordedAt` wybiegającym w przyszłość ponad `tracking.future-timestamp-tolerance` (`5s`) zwracają `400 VALIDATION_ERROR`. Błędy domenowe i walidacyjne są logowane w ustrukturyzowanej postaci na poziomie `WARN` (`event=domain_error ...`) bez PII, współrzędnych GPS i tokenów JWT.
+
 ---
 
 ## Uruchomienie demonstracyjne (profil `local,demo`)
@@ -63,6 +78,7 @@ Profil `demo` służy do prezentacji i testów integracyjnych systemu. Automatyc
 ### Krok po kroku:
 
 1. **Czysty start infrastruktury od zera:**
+   *(Jeśli masz już lokalny wolumen Docker z wcześniejszego uruchomienia, wykonaj jednorazowo `docker compose down -v`, aby ponownie zaimportować realm Keycloak z deterministycznymi UUID użytkowników deweloperskich.)*
    ```bash
    docker compose up -d --build --wait
    ```
@@ -81,13 +97,11 @@ Profil `demo` służy do prezentacji i testów integracyjnych systemu. Automatyc
    ```
 
    1. **Pobranie listy kierowców oraz wstępnie zseedowanych tras demonstracyjnych:**
+      `DemoDataSeeder` zasila bazę dokładnymi UUID użytkowników z realmu Keycloak (`driver1` — `Jan Nowak` przypisany do Scenariusza A, `driver2` — `Piotr Zielinski` przypisany do Scenariusza B), dzięki czemu `/api/v1/drivers` od razu zawiera obu kierowców bez wcześniejszego wywoływania `/api/v1/me`, a `driver1` widzi Scenariusz A (zaś `driver2` Scenariusz B) na `/api/v1/driver/routes`.
       ```bash
       curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/drivers | jq
       curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/routes | jq
-      ```
-      *(Najpierw pobierz token kierowcy `driver1` i wywołaj raz `/api/v1/me`, aby użytkownik pojawił się w katalogu `/api/v1/drivers`.)*
-      ```bash
-      curl -s -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/me | jq
+      curl -s -H "Authorization: Bearer $TOKEN_DRIVER" http://localhost:8080/api/v1/driver/routes | jq
       DRIVER_ID=$(curl -s -H "Authorization: Bearer $TOKEN_DISPATCHER" http://localhost:8080/api/v1/drivers | jq -r '.[] | select(.displayName == "Jan Nowak") | .id')
       ```
 
@@ -116,6 +130,7 @@ Profil `demo` służy do prezentacji i testów integracyjnych systemu. Automatyc
       ```
 
    4. **Wysyłanie próbek GPS (włączenie oraz wyłączenie udostępniania pozycji) i sprawdzenie ostatniej lokalizacji:**
+      *(Ścisły JSON zgodny z kontraktem OpenAPI — brak nieznanych pól i czas `recordedAt` w granicach `tracking.future-timestamp-tolerance`.)*
       ```bash
       NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
       curl -s -X POST -H "Authorization: Bearer $TOKEN_DRIVER" -H "Content-Type: application/json" \

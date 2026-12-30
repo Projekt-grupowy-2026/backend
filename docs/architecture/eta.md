@@ -7,16 +7,17 @@ Ten dokument zawiera szczegóły implementacyjne algorytmu wybranego w [ADR 0003
 | Właściwość | Wartość domyślna | Znaczenie |
 |---|---:|---|
 | `tracking.location-upload-interval` | `10s` | Zalecany interwał wysyłania próbek przez aplikację mobilną; konfiguracja klienta musi być krótsza od progu świeżości |
+| `tracking.future-timestamp-tolerance` | `5s` | Maksymalne wyprzedzenie `recordedAt` względem czasu serwera akceptowane przy zapisie próbki GPS (przekroczenie zwraca `400 VALIDATION_ERROR`) |
 | `eta.gps-freshness-threshold` | `30s` | Maksymalny wiek próbki, dla którego można użyć zmierzonej prędkości |
-| `eta.minimum-measured-speed-kmh` | `5` | Prędkość musi być większa od tej wartości, aby użyć jej w obliczeniu |
+| `eta.minimum-measured-speed-kmh` | `5.0` | Prędkość musi być większa od tej wartości, aby użyć jej w obliczeniu |
 | `eta.delay-tolerance` | `5m` | Dopuszczalne opóźnienie względem planowanego czasu |
 | `eta.stop-arrival-radius-meters` | `100.0` | Maksymalna odległość (w metrach) od punktu postoju, przy której uznajemy, że pojazd do niego dotarł |
 | `eta.recalculation-interval` | `30s` | Częstotliwość cyklicznego przeliczania ETA, także przy braku nowych GPS |
-| `eta.future-timestamp-tolerance` | `5s` | Dopuszczalna tolerancja przyszłego czasu `recordedAt` względem chwili obliczenia |
+| `eta.future-timestamp-tolerance` | `${tracking.future-timestamp-tolerance}` (`5s`) | Dopuszczalna tolerancja przyszłego czasu `recordedAt` względem chwili obliczenia |
 | `eta.scheduling-enabled` | `true` | Flaga włączająca harmonogram cyklicznego przeliczania ETA |
-| `route-planning.default-average-speed-kmh` | `50` | Prędkość używana przez backend do wyznaczenia planowanego czasu odcinka na podstawie jego długości |
+| `route-planning.default-average-speed-kmh` | `50.0` | Prędkość używana przez backend do wyznaczenia planowanego czasu odcinka na podstawie jego długości |
 
-Warunek konfiguracyjny: `tracking.location-upload-interval < eta.gps-freshness-threshold`. Wartości są domyślne dla MVP i mogą zostać zmienione bez zmiany kodu algorytmu.
+Warunek konfiguracyjny: `tracking.location-upload-interval < eta.gps-freshness-threshold`. Domyślnie `eta.future-timestamp-tolerance` wskazuje `${tracking.future-timestamp-tolerance}`, aby akceptacja próbek przy zapisie i ocena świeżości w module `eta` pozostawały spójne. Wartości są domyślne dla MVP i mogą zostać zmienione bez zmiany kodu algorytmu.
 
 ## Dane planu
 
@@ -30,7 +31,7 @@ Jeżeli nie ma żadnej pozycji GPS dla przejazdu, jako pozostałą odległość 
 
 ## Prędkość
 
-Próbka jest świeża, jeżeli:
+Próbka jest świeża, jeżeli ma stan udostępniania `ENABLED`, spełnia warunek:
 
 `calculationInstant - recordedAt <= gpsFreshnessThreshold`
 
@@ -79,10 +80,11 @@ Dla `UNKNOWN` i `NOT_APPLICABLE` pole `estimatedArrivalAt` ma wartość `null`. 
 
 ## Wyzwalacze przeliczenia
 
-1. Nowa próbka GPS została zapisana.
-2. Krok przejazdu został rozpoczęty lub zakończony.
-3. Przejazd został rozpoczęty lub zakończony.
-4. Zadziałał harmonogram `eta.recalculation-interval`.
+1. Przejazd został utworzony (`TripCreated` — inicjalizacja wpisów `UNKNOWN` dla przejazdu `PLANNED`).
+2. Nowa próbka GPS została zapisana (`VehiclePositionRecorded`).
+3. Krok przejazdu został rozpoczęty lub zakończony (`TripStepStarted`, `TripStepCompleted`).
+4. Przejazd został rozpoczęty lub zakończony (`TripStarted`, `TripCompleted`).
+5. Zadziałał harmonogram `eta.recalculation-interval`.
 
 Odczyt API pobiera ostatni zapisany wynik. Nie wykonuje kosztownego obliczenia synchronicznie.
 
