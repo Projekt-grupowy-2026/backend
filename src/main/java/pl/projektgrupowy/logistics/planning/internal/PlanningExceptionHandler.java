@@ -1,7 +1,10 @@
 package pl.projektgrupowy.logistics.planning.internal;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -12,14 +15,18 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 import pl.projektgrupowy.logistics.planning.internal.InvalidRoutePlanException.FieldValidationError;
 
 @RestControllerAdvice(basePackageClasses = RoutePlanController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class PlanningExceptionHandler {
 
+    private static final Logger log = LoggerFactory.getLogger(PlanningExceptionHandler.class);
+
     @ExceptionHandler(InvalidRoutePlanException.class)
-    ProblemDetail handleInvalidRoutePlan(InvalidRoutePlanException ex) {
+    ProblemDetail handleInvalidRoutePlan(InvalidRoutePlanException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_ROUTE_PLAN");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
         problem.setTitle("Invalid Route Plan");
         problem.setProperty("code", "INVALID_ROUTE_PLAN");
@@ -28,7 +35,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ProblemDetail handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+    ProblemDetail handleMethodArgumentNotValid(MethodArgumentNotValidException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
         List<FieldValidationError> errors = ex.getBindingResult().getFieldErrors().stream()
                 .map(error -> new FieldValidationError(
                         error.getField(), error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid"))
@@ -41,7 +49,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
-    ProblemDetail handleHandlerMethodValidation(HandlerMethodValidationException ex) {
+    ProblemDetail handleHandlerMethodValidation(HandlerMethodValidationException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
         List<FieldValidationError> errors = ex.getParameterValidationResults().stream()
                 .flatMap(result -> result.getResolvableErrors().stream()
                         .map(error -> new FieldValidationError(
@@ -56,7 +65,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    ProblemDetail handleConstraintViolation(ConstraintViolationException ex) {
+    ProblemDetail handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR");
         List<FieldValidationError> errors = ex.getConstraintViolations().stream()
                 .map(v -> new FieldValidationError(v.getPropertyPath().toString(), v.getMessage()))
                 .toList();
@@ -68,7 +78,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException ex) {
+    ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST");
         ProblemDetail problem =
                 ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed JSON request payload");
         problem.setTitle("Malformed Request");
@@ -77,7 +88,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", matchedPathOrUri(request));
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.BAD_REQUEST, "Invalid value for parameter '" + ex.getName() + "'");
         problem.setTitle("Invalid Parameter");
@@ -87,7 +99,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(RoutePlanNotFoundException.class)
-    ProblemDetail handleNotFound(RoutePlanNotFoundException ex) {
+    ProblemDetail handleNotFound(RoutePlanNotFoundException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.NOT_FOUND, "ROUTE_PLAN_NOT_FOUND");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Route Plan Not Found");
         problem.setProperty("code", "ROUTE_PLAN_NOT_FOUND");
@@ -95,7 +108,8 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(RoutePlanConflictException.class)
-    ProblemDetail handleConflict(RoutePlanConflictException ex) {
+    ProblemDetail handleConflict(RoutePlanConflictException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.CONFLICT, "ROUTE_PLAN_CONFLICT");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Route Plan Conflict");
         problem.setProperty("code", "ROUTE_PLAN_CONFLICT");
@@ -103,10 +117,36 @@ class PlanningExceptionHandler {
     }
 
     @ExceptionHandler(DriverNotFoundException.class)
-    ProblemDetail handleDriverNotFound(DriverNotFoundException ex) {
+    ProblemDetail handleDriverNotFound(DriverNotFoundException ex, HttpServletRequest request) {
+        logDomainWarning(request, HttpStatus.NOT_FOUND, "DRIVER_NOT_FOUND");
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Driver Not Found");
         problem.setProperty("code", "DRIVER_NOT_FOUND");
         return problem;
+    }
+
+    private static void logDomainWarning(HttpServletRequest request, HttpStatus status, String code) {
+        logDomainWarning(request, status, code, request.getRequestURI());
+    }
+
+    private static void logDomainWarning(HttpServletRequest request, HttpStatus status, String code, String rawPath) {
+        log.warn(
+                "event=domain_error method={} path={} status={} code={}",
+                sanitize(request.getMethod()),
+                sanitize(rawPath),
+                status.value(),
+                code);
+    }
+
+    private static String matchedPathOrUri(HttpServletRequest request) {
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        return pattern instanceof String matched ? matched : request.getRequestURI();
+    }
+
+    private static String sanitize(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replaceAll("[\\p{Cntrl}\\u0085\\u2028\\u2029]", "_");
     }
 }

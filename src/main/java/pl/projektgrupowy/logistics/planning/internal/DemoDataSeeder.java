@@ -22,6 +22,10 @@ class DemoDataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataSeeder.class);
 
+    static final String DEMO_DISPATCHER_SUBJECT = "11111111-1111-4111-8111-000000000001";
+    static final String DEMO_DRIVER_1_SUBJECT = "11111111-1111-4111-8111-000000000002";
+    static final String DEMO_DRIVER_2_SUBJECT = "11111111-1111-4111-8111-000000000003";
+
     static final String SCENARIO_A_NAME = "Demo Scenario A: Port A - Warehouse B - Warehouse C - Port A";
     static final String SCENARIO_B_NAME = "Demo Scenario B: Gdansk - Sopot - Gdynia Bus Line";
 
@@ -48,11 +52,11 @@ class DemoDataSeeder implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         ParticipantId dispatcherId = participantResolver.resolveOrCreate(
-                "demo-dispatcher-1", "Anna Kowalska (Demo)", ParticipantRole.DISPATCHER);
+                DEMO_DISPATCHER_SUBJECT, "Anna Kowalska", ParticipantRole.DISPATCHER);
         ParticipantId driver1Id =
-                participantResolver.resolveOrCreate("demo-driver-1", "Jan Nowak (Demo)", ParticipantRole.DRIVER);
+                participantResolver.resolveOrCreate(DEMO_DRIVER_1_SUBJECT, "Jan Nowak", ParticipantRole.DRIVER);
         ParticipantId driver2Id =
-                participantResolver.resolveOrCreate("demo-driver-2", "Piotr Zielinski (Demo)", ParticipantRole.DRIVER);
+                participantResolver.resolveOrCreate(DEMO_DRIVER_2_SUBJECT, "Piotr Zielinski", ParticipantRole.DRIVER);
 
         Instant baseTime = clock.instant().truncatedTo(ChronoUnit.MINUTES);
         List<DemoScenario> scenarios = List.of(scenarioA(baseTime, driver1Id), scenarioB(baseTime, driver2Id));
