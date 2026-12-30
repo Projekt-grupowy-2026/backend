@@ -27,6 +27,7 @@ import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.access.ParticipantRole;
 import pl.projektgrupowy.logistics.planning.AssignedTripLookup;
+import pl.projektgrupowy.logistics.planning.AssignedTripSummary;
 import pl.projektgrupowy.logistics.planning.RouteAssigned;
 import pl.projektgrupowy.logistics.planning.RouteId;
 
@@ -211,8 +212,8 @@ class RouteAssignmentServiceTest {
         when(routeStepRepository.findByRoutePlanIdInOrderByRoutePlanIdAscSequenceNoAsc(List.of(routeId)))
                 .thenReturn(List.of(segmentStep, stopStep));
         when(routeStopRepository.findByStepIdIn(List.of(stopStepId))).thenReturn(List.of(stop));
-        when(assignedTripLookup.findTripIdsByAssignmentIds(List.of(assignmentId)))
-                .thenReturn(Map.of(assignmentId, tripId));
+        when(assignedTripLookup.findTripsByAssignmentIds(List.of(assignmentId)))
+                .thenReturn(Map.of(assignmentId, new AssignedTripSummary(tripId, "PLANNED")));
 
         // when
         DriverAssignedRoutesResponse response = service.listForCurrentDriver();
@@ -222,6 +223,7 @@ class RouteAssignmentServiceTest {
         DriverAssignedRouteItem item = response.items().getFirst();
         assertThat(item.assignmentId()).isEqualTo(assignmentId);
         assertThat(item.tripId()).isEqualTo(tripId);
+        assertThat(item.tripStatus()).isEqualTo("PLANNED");
         assertThat(item.route().id()).isEqualTo(routeId);
         assertThat(item.route().status()).isEqualTo(RoutePlanStatus.ASSIGNED);
         assertThat(item.route().points())
@@ -230,6 +232,37 @@ class RouteAssignmentServiceTest {
                         org.assertj.core.groups.Tuple.tuple(1, RoutePointType.START, "Gdansk depot"),
                         org.assertj.core.groups.Tuple.tuple(2, RoutePointType.STOP, "Lodz warehouse"),
                         org.assertj.core.groups.Tuple.tuple(3, RoutePointType.END, "Warsaw warehouse"));
+    }
+
+    @Test
+    void shouldReturnNullTripIdAndTripStatus_whenNoTripSummaryExistsForAssignment() {
+        // given
+        UUID driverId = UUID.randomUUID();
+        UUID routeId = UUID.randomUUID();
+        UUID assignmentId = UUID.randomUUID();
+        RoutePlanEntity plan = routePlan(routeId, RoutePlanStatus.ASSIGNED);
+        RouteAssignmentEntity assignment = new RouteAssignmentEntity(assignmentId, routeId, driverId, FIXED_NOW, null);
+
+        when(currentParticipant.get())
+                .thenReturn(new AuthenticatedParticipant("driver-1", Set.of(ParticipantRole.DRIVER)));
+        when(participantDirectory.findIdByKeycloakSubject("driver-1"))
+                .thenReturn(Optional.of(new ParticipantId(driverId)));
+        when(routeAssignmentRepository.findByDriverParticipantIdAndRevokedAtIsNullOrderByAssignedAtDescIdDesc(driverId))
+                .thenReturn(List.of(assignment));
+        when(routePlanRepository.findAllById(List.of(routeId))).thenReturn(List.of(plan));
+        when(routeStepRepository.findByRoutePlanIdInOrderByRoutePlanIdAscSequenceNoAsc(List.of(routeId)))
+                .thenReturn(List.of());
+        when(assignedTripLookup.findTripsByAssignmentIds(List.of(assignmentId))).thenReturn(Map.of());
+
+        // when
+        DriverAssignedRoutesResponse response = service.listForCurrentDriver();
+
+        // then
+        assertThat(response.items()).hasSize(1);
+        DriverAssignedRouteItem item = response.items().getFirst();
+        assertThat(item.assignmentId()).isEqualTo(assignmentId);
+        assertThat(item.tripId()).isNull();
+        assertThat(item.tripStatus()).isNull();
     }
 
     private static RoutePlanEntity routePlan(UUID id, RoutePlanStatus status) {

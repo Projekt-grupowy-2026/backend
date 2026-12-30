@@ -16,6 +16,7 @@ import pl.projektgrupowy.logistics.access.CurrentParticipant;
 import pl.projektgrupowy.logistics.access.ParticipantDirectory;
 import pl.projektgrupowy.logistics.access.ParticipantId;
 import pl.projektgrupowy.logistics.planning.AssignedTripLookup;
+import pl.projektgrupowy.logistics.planning.AssignedTripSummary;
 import pl.projektgrupowy.logistics.planning.RouteAssigned;
 import pl.projektgrupowy.logistics.planning.RouteId;
 
@@ -111,8 +112,8 @@ class RouteAssignmentService {
                 .collect(Collectors.toMap(RoutePlanEntity::getId, Function.identity()));
         Map<UUID, List<RouteStopEntity>> orderedStopsByPlanId = RoutePlanResponseMapper.loadOrderedStopsByPlanId(
                 routePlanIds, routeStepRepository, routeStopRepository);
-        Map<UUID, UUID> tripIdsByAssignmentId = assignedTripLookup
-                .map(lookup -> lookup.findTripIdsByAssignmentIds(assignmentIds))
+        Map<UUID, AssignedTripSummary> tripsByAssignmentId = assignedTripLookup
+                .map(lookup -> lookup.findTripsByAssignmentIds(assignmentIds))
                 .orElse(Map.of());
 
         RouteDriverResponse driver = Optional.ofNullable(
@@ -126,8 +127,10 @@ class RouteAssignmentService {
             if (plan != null) {
                 RoutePlanResponse routeResponse = RoutePlanResponseMapper.toResponse(
                         plan, orderedStopsByPlanId.getOrDefault(plan.getId(), List.of()), driver);
-                UUID tripId = tripIdsByAssignmentId.get(assignment.getId());
-                items.add(new DriverAssignedRouteItem(tripId, assignment.getId(), routeResponse));
+                AssignedTripSummary trip = tripsByAssignmentId.get(assignment.getId());
+                UUID tripId = trip != null ? trip.tripId() : null;
+                String tripStatus = trip != null ? trip.status() : null;
+                items.add(new DriverAssignedRouteItem(tripId, assignment.getId(), tripStatus, routeResponse));
             }
         }
         return new DriverAssignedRoutesResponse(List.copyOf(items));
