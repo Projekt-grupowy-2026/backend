@@ -3,6 +3,7 @@ package pl.projektgrupowy.logistics.tracking.internal;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,7 @@ class VehicleLocationService {
     private final ParticipantDirectory participantDirectory;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final TrackingProperties trackingProperties;
 
     VehicleLocationService(
             TripExecutionRepository tripExecutionRepository,
@@ -46,7 +48,8 @@ class VehicleLocationService {
             CurrentParticipant currentParticipant,
             ParticipantDirectory participantDirectory,
             ApplicationEventPublisher eventPublisher,
-            Clock clock) {
+            Clock clock,
+            TrackingProperties trackingProperties) {
         this.tripExecutionRepository = tripExecutionRepository;
         this.vehiclePositionRepository = vehiclePositionRepository;
         this.routeAssignmentDirectory = routeAssignmentDirectory;
@@ -54,11 +57,13 @@ class VehicleLocationService {
         this.participantDirectory = participantDirectory;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+        this.trackingProperties = trackingProperties;
     }
 
     @Transactional
     LocationSampleResponse recordLocation(UUID tripId, LocationIngestionRequest request) {
-        validateRequest(request);
+        Instant now = clock.instant();
+        validateRequest(request, now, trackingProperties.futureTimestampTolerance());
 
         // Lock trip_execution row so a concurrent finishTrip cannot complete the trip before this sample is saved.
         TripExecutionEntity trip = tripExecutionRepository
@@ -129,7 +134,8 @@ class VehicleLocationService {
         }
     }
 
-    private static void validateRequest(LocationIngestionRequest request) {
+    private static void validateRequest(
+            LocationIngestionRequest request, Instant now, Duration futureTimestampTolerance) {
         if (request == null) {
             throw new InvalidLocationException("Location request must not be null", List.of());
         }
@@ -137,6 +143,9 @@ class VehicleLocationService {
         List<FieldValidationError> errors = new ArrayList<>();
         if (request.recordedAt() == null) {
             errors.add(new FieldValidationError("recordedAt", "must not be null"));
+        } else if (request.recordedAt().isAfter(now.plus(futureTimestampTolerance))) {
+            errors.add(new FieldValidationError(
+                    "recordedAt", "must not be more than " + futureTimestampTolerance + " in the future"));
         }
         if (request.position() == null) {
             errors.add(new FieldValidationError("position", "must not be null"));

@@ -6,6 +6,7 @@ import static pl.projektgrupowy.logistics.testsupport.TestJwts.keycloakJwt;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +37,9 @@ class VehicleLocationIntegrationTest {
 
     @Autowired
     private JdbcClient jdbcClient;
+
+    @Autowired
+    private Clock clock;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -333,6 +337,111 @@ class VehicleLocationIntegrationTest {
 
         // then: dispatcher sees ENABLED again on /locations/latest and /trips
         assertLatestAndTripListPosition(tripId, "2026-12-10T09:07:12Z", 52.2297, 21.0122, 72.25, "ENABLED");
+    }
+
+    @Test
+    void shouldRejectLocationWithValidationError_whenRecordedAtExceedsFutureTolerance() {
+        // given
+        ParticipantId driver = participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
+        UUID routeId = createRoute("Future timestamp route");
+        UUID tripId = assignRouteAndGetTripId(routeId, driver.value());
+        assertThat(mvc.post().uri("/api/v1/trips/{tripId}/start", tripId).with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+
+        Instant futureRecordedAt = clock.instant().plusSeconds(60);
+
+        // when
+        var result = mvc.post()
+                .uri("/api/v1/trips/{tripId}/locations", tripId)
+                .with(keycloakJwt("driver-sub-a", "driver"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "recordedAt": "%s",
+                          "position": { "latitude": 54.352, "longitude": 18.6466 },
+                          "speedKmh": 63.5,
+                          "sharingState": "ENABLED"
+                        }
+                        """.formatted(futureRecordedAt))
+                .exchange();
+
+        // then
+        assertThat(result)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "status": 400,
+                          "code": "VALIDATION_ERROR",
+                          "errors": [
+                            {
+                              "field": "recordedAt"
+                            }
+                          ]
+                        }
+                        """);
+
+        long positionCount = jdbcClient
+                .sql("SELECT COUNT(*) FROM vehicle_position")
+                .query(Long.class)
+                .single();
+        assertThat(positionCount).isZero();
+
+        long eventCount = jdbcClient
+                .sql("SELECT COUNT(*) FROM event_publication WHERE event_type = :eventType")
+                .param("eventType", VehiclePositionRecorded.class.getName())
+                .query(Long.class)
+                .single();
+        assertThat(eventCount).isZero();
+    }
+
+    @Test
+    void shouldRejectLocationWithMalformedRequest_whenPayloadContainsUnknownProperty() {
+        // given
+        ParticipantId driver = participantResolver.resolveOrCreate("driver-sub-a", "Driver A", ParticipantRole.DRIVER);
+        UUID routeId = createRoute("Strict JSON route");
+        UUID tripId = assignRouteAndGetTripId(routeId, driver.value());
+        assertThat(mvc.post().uri("/api/v1/trips/{tripId}/start", tripId).with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk();
+
+        // when
+        var result = mvc.post()
+                .uri("/api/v1/trips/{tripId}/locations", tripId)
+                .with(keycloakJwt("driver-sub-a", "driver"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "recordedAt": "2026-12-10T09:05:12Z",
+                          "position": { "latitude": 54.352, "longitude": 18.6466 },
+                          "speedKmh": 63.5,
+                          "sharingState": "ENABLED",
+                          "driverParticipantId": "%s"
+                        }
+                        """.formatted(driver.value()))
+                .exchange();
+
+        // then
+        assertThat(result)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "status": 400,
+                          "code": "MALFORMED_REQUEST"
+                        }
+                        """);
+        assertThat(result)
+                .bodyText()
+                .doesNotContain("driverParticipantId")
+                .doesNotContain(driver.value().toString());
+
+        long positionCount = jdbcClient
+                .sql("SELECT COUNT(*) FROM vehicle_position")
+                .query(Long.class)
+                .single();
+        assertThat(positionCount).isZero();
     }
 
     private void assertLatestAndTripListPosition(

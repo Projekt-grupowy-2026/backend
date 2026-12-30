@@ -14,6 +14,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   modulith:
     events:
       republish-outstanding-events-on-restart: true
@@ -61,13 +64,16 @@ logistics:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
+tracking:
+  future-timestamp-tolerance: 5s
+
 eta:
   gps-freshness-threshold: 30s
   minimum-measured-speed-kmh: 5.0
   delay-tolerance: 5m
   stop-arrival-radius-meters: 100.0
   recalculation-interval: 30s
-  future-timestamp-tolerance: 5s
+  future-timestamp-tolerance: ${tracking.future-timestamp-tolerance}
   scheduling-enabled: true
 
 ---

@@ -8,6 +8,7 @@ import static pl.projektgrupowy.logistics.testsupport.TestJwts.keycloakJwt;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
@@ -22,6 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import pl.projektgrupowy.logistics.testsupport.WebSliceTest;
+import pl.projektgrupowy.logistics.tracking.internal.InvalidLocationException.FieldValidationError;
 
 @WebSliceTest(VehicleLocationController.class)
 class VehicleLocationControllerTest {
@@ -321,6 +323,43 @@ class VehicleLocationControllerTest {
         }
 
         @Test
+        void shouldReturnProblemDetailBadRequest_whenServiceThrowsInvalidLocation() {
+            // given
+            when(vehicleLocationService.recordLocation(eq(TRIP_ID), any(LocationIngestionRequest.class)))
+                    .thenThrow(new InvalidLocationException(
+                            "Location validation failed",
+                            List.of(new FieldValidationError(
+                                    "recordedAt", "must not be more than PT5S in the future"))));
+
+            // when
+            var result = mvc.post()
+                    .uri("/api/v1/trips/{tripId}/locations", TRIP_ID)
+                    .with(keycloakJwt("driver-1", "driver"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(VALID_PAYLOAD);
+
+            // then
+            assertThat(result)
+                    .hasStatus(HttpStatus.BAD_REQUEST)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .isLenientlyEqualTo("""
+                            {
+                              "status": 400,
+                              "title": "Validation Error",
+                              "detail": "Request validation failed",
+                              "code": "VALIDATION_ERROR",
+                              "errors": [
+                                {
+                                  "field": "recordedAt",
+                                  "message": "must not be more than PT5S in the future"
+                                }
+                              ]
+                            }
+                            """);
+        }
+
+        @Test
         void shouldReturnProblemDetailConflict_whenTripIsNotInProgress() {
             // given
             when(vehicleLocationService.recordLocation(eq(TRIP_ID), any(LocationIngestionRequest.class)))
@@ -459,6 +498,15 @@ class VehicleLocationControllerTest {
                           "position": { "latitude": 54.352, "longitude": 18.6466 },
                           "speedKmh": 63.5,
                           "sharingState": "ENABLED"
+                        }
+                        """),
+                Arguments.of("unknown json property", """
+                        {
+                          "recordedAt": "2026-12-10T09:05:12Z",
+                          "position": { "latitude": 54.352, "longitude": 18.6466 },
+                          "speedKmh": 63.5,
+                          "sharingState": "ENABLED",
+                          "driverParticipantId": "11111111-1111-1111-1111-111111111111"
                         }
                         """),
                 Arguments.of("malformed json", "{broken"));
