@@ -14,7 +14,7 @@ final class RoutePlanValidator {
 
     private RoutePlanValidator() {}
 
-    static ValidatedRoutePlan validateAndBuild(RoutePlanRequest request) {
+    static ValidatedRoutePlan validateAndBuild(RoutePlanRequest request, double defaultAverageSpeedKmh) {
         List<FieldValidationError> errors = new ArrayList<>();
         if (request == null) {
             errors.add(new FieldValidationError("request", "Route plan request must not be null"));
@@ -63,7 +63,7 @@ final class RoutePlanValidator {
                 continue;
             }
 
-            int durationSeconds = RouteGeometry.estimateDurationSeconds(distanceMeters);
+            int durationSeconds = RouteGeometry.estimateDurationSeconds(distanceMeters, defaultAverageSpeedKmh);
             Instant plannedArrivalAt = cursor != null ? cursor.plusSeconds(durationSeconds) : null;
             cursor = plannedArrivalAt;
 

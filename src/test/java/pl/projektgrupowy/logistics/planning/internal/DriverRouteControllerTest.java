@@ -83,9 +83,10 @@ class DriverRouteControllerTest {
                                 null,
                                 null)),
                 null);
+        UUID tripId = UUID.fromString("d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4");
         when(routeAssignmentService.listForCurrentDriver())
                 .thenReturn(new DriverAssignedRoutesResponse(
-                        List.of(new DriverAssignedRouteItem(null, assignmentId, route))));
+                        List.of(new DriverAssignedRouteItem(tripId, assignmentId, "PLANNED", route))));
 
         // when
         var result = mvc.get().uri("/api/v1/driver/routes").with(keycloakJwt("driver-1", "driver"));
@@ -95,8 +96,9 @@ class DriverRouteControllerTest {
                 {
                   "items": [
                     {
-                      "tripId": null,
+                      "tripId": "d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4",
                       "assignmentId": "b6a0a5d4-c3f2-4c2b-9f8a-6c8c0f1a2b3c",
+                      "tripStatus": "PLANNED",
                       "route": {
                         "id": "8b6a5a38-25de-4e88-bf52-0a0a9e3f2a11",
                         "name": "Gdansk-Warsaw delivery",

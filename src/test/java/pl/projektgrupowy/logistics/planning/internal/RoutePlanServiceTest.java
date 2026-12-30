@@ -2,6 +2,7 @@ package pl.projektgrupowy.logistics.planning.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +59,11 @@ class RoutePlanServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RoutePlanService(
+        service = createService(RoutePlanningProperties.defaults());
+    }
+
+    private RoutePlanService createService(RoutePlanningProperties properties) {
+        return new RoutePlanService(
                 routePlanRepository,
                 routeStepRepository,
                 routeSegmentRepository,
@@ -67,6 +72,7 @@ class RoutePlanServiceTest {
                 currentParticipant,
                 participantResolver,
                 participantDirectory,
+                properties,
                 FIXED_CLOCK);
     }
 
@@ -112,6 +118,44 @@ class RoutePlanServiceTest {
                         org.assertj.core.groups.Tuple.tuple(1, RoutePointType.START, "Gdansk depot"),
                         org.assertj.core.groups.Tuple.tuple(2, RoutePointType.STOP, "Lodz warehouse"),
                         org.assertj.core.groups.Tuple.tuple(3, RoutePointType.END, "Warsaw warehouse"));
+    }
+
+    @Test
+    void shouldHalveEstimatedTravelDuration_whenConfiguredSpeedIsHundredKmh() {
+        // given
+        var participantId = new ParticipantId(UUID.randomUUID());
+        when(currentParticipant.get())
+                .thenReturn(new AuthenticatedParticipant(
+                        "dispatcher-sub", "Anna Nowak", Set.of(ParticipantRole.DISPATCHER)));
+        when(participantResolver.resolveOrCreate("dispatcher-sub", "Anna Nowak", ParticipantRole.DISPATCHER))
+                .thenReturn(participantId);
+        when(routePlanRepository.save(any(RoutePlanEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Instant plannedStart = Instant.parse("2026-12-10T08:30:00Z");
+        var request = new RoutePlanRequest(
+                "Direct route",
+                List.of(
+                        new RoutePointInput(
+                                RoutePointType.START, "Gdansk depot", new GeoPointDto(54.352, 18.6466), null, null),
+                        new RoutePointInput(
+                                RoutePointType.END, "Warsaw warehouse", new GeoPointDto(52.2297, 21.0122), null, null)),
+                plannedStart);
+        RoutePlanService fasterService = createService(new RoutePlanningProperties(100.0));
+
+        // when
+        var defaultSpeedResponse = service.create(request);
+        var fasterSpeedResponse = fasterService.create(request);
+
+        // then
+        long defaultDuration = java.time.Duration.between(plannedStart, defaultSpeedResponse.plannedEndAt())
+                .getSeconds();
+        long fasterDuration = java.time.Duration.between(plannedStart, fasterSpeedResponse.plannedEndAt())
+                .getSeconds();
+        var distance = RouteGeometry.haversineDistanceMeters(
+                new GeoPointDto(54.352, 18.6466), new GeoPointDto(52.2297, 21.0122));
+        assertThat(defaultDuration).isEqualTo(RouteGeometry.estimateDurationSeconds(distance, 50.0));
+        assertThat(fasterDuration).isEqualTo(RouteGeometry.estimateDurationSeconds(distance, 100.0));
+        assertThat(fasterDuration).isCloseTo(defaultDuration / 2L, within(1L));
     }
 
     @Test

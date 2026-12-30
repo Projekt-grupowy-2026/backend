@@ -2,6 +2,7 @@ package pl.projektgrupowy.logistics.planning.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 class RoutePlanValidatorTest {
 
+    private static final double DEFAULT_SPEED_KMH = 50.0;
     private static final GeoPointDto GDANSK = new GeoPointDto(54.352, 18.6466);
     private static final GeoPointDto LODZ = new GeoPointDto(51.7592, 19.455);
     private static final GeoPointDto WARSAW = new GeoPointDto(52.2297, 21.0122);
@@ -30,7 +32,7 @@ class RoutePlanValidatorTest {
                 plannedStart);
 
         // when
-        var validated = RoutePlanValidator.validateAndBuild(request);
+        var validated = RoutePlanValidator.validateAndBuild(request, DEFAULT_SPEED_KMH);
 
         // then
         assertThat(validated.name()).isEqualTo("Gdansk-Warsaw delivery");
@@ -56,8 +58,8 @@ class RoutePlanValidatorTest {
         assertThat(firstSegment.path().getNumPoints()).isEqualTo(2);
         assertThat(firstSegment.plannedDistanceM()).isPositive();
         assertThat(firstSegment.plannedDurationSeconds())
-                .isEqualTo(RouteGeometry.estimateDurationSeconds(firstSegment.plannedDistanceM()));
-        assertThat(RouteGeometry.estimateDurationSeconds(java.math.BigDecimal.valueOf(50_000)))
+                .isEqualTo(RouteGeometry.estimateDurationSeconds(firstSegment.plannedDistanceM(), DEFAULT_SPEED_KMH));
+        assertThat(RouteGeometry.estimateDurationSeconds(java.math.BigDecimal.valueOf(50_000), DEFAULT_SPEED_KMH))
                 .isEqualTo(3600);
 
         assertThat(stop.plannedStartAt()).isEqualTo(firstSegment.plannedArrivalAt());
@@ -77,7 +79,7 @@ class RoutePlanValidatorTest {
                 null);
 
         // when
-        var validated = RoutePlanValidator.validateAndBuild(request);
+        var validated = RoutePlanValidator.validateAndBuild(request, DEFAULT_SPEED_KMH);
 
         // then
         assertThat(validated.segments()).hasSize(1);
@@ -87,12 +89,37 @@ class RoutePlanValidatorTest {
         assertThat(validated.segments().getFirst().plannedArrivalAt()).isNull();
     }
 
+    @Test
+    void shouldHalveSegmentDuration_whenConfiguredSpeedIsHundredKmhInsteadOfFifty() {
+        // given
+        Instant plannedStart = Instant.parse("2026-12-10T08:30:00Z");
+        var request = new RoutePlanRequest(
+                "Direct route",
+                List.of(
+                        new RoutePointInput(RoutePointType.START, "Gdansk depot", GDANSK, null, null),
+                        new RoutePointInput(RoutePointType.END, "Warsaw warehouse", WARSAW, null, null)),
+                plannedStart);
+
+        // when
+        var validatedAt50 = RoutePlanValidator.validateAndBuild(request, 50.0);
+        var validatedAt100 = RoutePlanValidator.validateAndBuild(request, 100.0);
+
+        // then
+        int durationAt50 = validatedAt50.segments().getFirst().plannedDurationSeconds();
+        int durationAt100 = validatedAt100.segments().getFirst().plannedDurationSeconds();
+        assertThat(durationAt100)
+                .isEqualTo(RouteGeometry.estimateDurationSeconds(
+                        validatedAt100.segments().getFirst().plannedDistanceM(), 100.0));
+        assertThat(durationAt100).isCloseTo(durationAt50 / 2, within(1));
+        assertThat(validatedAt100.plannedEndAt()).isEqualTo(plannedStart.plusSeconds(durationAt100));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidRoutePlans")
     void shouldRejectInvalidRoutePlan_whenValidationRulesAreViolated(
             String description, RoutePlanRequest request, String expectedField) {
         // when & then
-        assertThatThrownBy(() -> RoutePlanValidator.validateAndBuild(request))
+        assertThatThrownBy(() -> RoutePlanValidator.validateAndBuild(request, DEFAULT_SPEED_KMH))
                 .isInstanceOf(InvalidRoutePlanException.class)
                 .satisfies(ex -> assertThat(((InvalidRoutePlanException) ex).getErrors())
                         .extracting(InvalidRoutePlanException.FieldValidationError::field)

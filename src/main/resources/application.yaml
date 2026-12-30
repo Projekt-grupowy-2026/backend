@@ -64,6 +64,9 @@ logistics:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
+route-planning:
+  default-average-speed-kmh: 50.0
+
 tracking:
   future-timestamp-tolerance: 5s
 

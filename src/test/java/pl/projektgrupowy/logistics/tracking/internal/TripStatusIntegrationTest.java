@@ -89,8 +89,19 @@ class TripStatusIntegrationTest {
         assertThat(mvc.get().uri("/api/v1/driver/routes").with(keycloakJwt("driver-sub-a", "driver")))
                 .hasStatusOk()
                 .bodyJson()
-                .extractingPath("$.items[0].route.driver.displayName")
-                .isEqualTo("Driver A");
+                .isLenientlyEqualTo("""
+                        {
+                          "items": [
+                            {
+                              "tripId": "%s",
+                              "tripStatus": "PLANNED",
+                              "route": {
+                                "driver": { "displayName": "Driver A" }
+                              }
+                            }
+                          ]
+                        }
+                        """.formatted(tripA));
 
         // when: driver A starts trip A
         assertThat(mvc.post().uri("/api/v1/trips/{tripId}/start", tripA).with(keycloakJwt("driver-sub-a", "driver")))
@@ -221,6 +232,20 @@ class TripStatusIntegrationTest {
         assertThat(driverDetails).hasStatusOk().bodyJson().isLenientlyEqualTo(expectedInProgressDetails);
         assertThat(driverDetails).bodyJson().extractingPath("$.trip.startedAt").isNotNull();
 
+        assertThat(mvc.get().uri("/api/v1/driver/routes").with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "items": [
+                            {
+                              "tripId": "%s",
+                              "tripStatus": "IN_PROGRESS"
+                            }
+                          ]
+                        }
+                        """.formatted(tripA));
+
         // when: driver A completes all steps and finishes trip A
         var stepIds =
                 jdbcClient.sql("""
@@ -282,6 +307,20 @@ class TripStatusIntegrationTest {
                 .bodyJson()
                 .extractingPath("$.trip.completedAt")
                 .isNotNull();
+
+        assertThat(mvc.get().uri("/api/v1/driver/routes").with(keycloakJwt("driver-sub-a", "driver")))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo("""
+                        {
+                          "items": [
+                            {
+                              "tripId": "%s",
+                              "tripStatus": "COMPLETED"
+                            }
+                          ]
+                        }
+                        """.formatted(tripA));
     }
 
     @Test

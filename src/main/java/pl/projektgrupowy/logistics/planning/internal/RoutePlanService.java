@@ -34,6 +34,7 @@ class RoutePlanService {
     private final CurrentParticipant currentParticipant;
     private final ParticipantResolver participantResolver;
     private final ParticipantDirectory participantDirectory;
+    private final RoutePlanningProperties routePlanningProperties;
     private final Clock clock;
 
     RoutePlanService(
@@ -45,6 +46,7 @@ class RoutePlanService {
             CurrentParticipant currentParticipant,
             ParticipantResolver participantResolver,
             ParticipantDirectory participantDirectory,
+            RoutePlanningProperties routePlanningProperties,
             Clock clock) {
         this.routePlanRepository = routePlanRepository;
         this.routeStepRepository = routeStepRepository;
@@ -54,12 +56,14 @@ class RoutePlanService {
         this.currentParticipant = currentParticipant;
         this.participantResolver = participantResolver;
         this.participantDirectory = participantDirectory;
+        this.routePlanningProperties = routePlanningProperties;
         this.clock = clock;
     }
 
     @Transactional
     RoutePlanResponse create(RoutePlanRequest request) {
-        ValidatedRoutePlan validated = RoutePlanValidator.validateAndBuild(request);
+        ValidatedRoutePlan validated =
+                RoutePlanValidator.validateAndBuild(request, routePlanningProperties.defaultAverageSpeedKmh());
 
         var caller = currentParticipant.get();
         ParticipantId participantId =
@@ -70,7 +74,8 @@ class RoutePlanService {
 
     @Transactional
     RoutePlanResponse createForParticipant(RoutePlanRequest request, ParticipantId createdByParticipantId) {
-        ValidatedRoutePlan validated = RoutePlanValidator.validateAndBuild(request);
+        ValidatedRoutePlan validated =
+                RoutePlanValidator.validateAndBuild(request, routePlanningProperties.defaultAverageSpeedKmh());
         return createValidated(validated, createdByParticipantId);
     }
 
@@ -147,7 +152,8 @@ class RoutePlanService {
             throw new RoutePlanConflictException("Route plan cannot be updated once assigned: " + routeId);
         }
 
-        ValidatedRoutePlan validated = RoutePlanValidator.validateAndBuild(request);
+        ValidatedRoutePlan validated =
+                RoutePlanValidator.validateAndBuild(request, routePlanningProperties.defaultAverageSpeedKmh());
 
         routeStepRepository.deleteAllByRoutePlanId(routeId);
 

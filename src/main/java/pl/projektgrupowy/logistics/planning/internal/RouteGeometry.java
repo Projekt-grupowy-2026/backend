@@ -13,8 +13,6 @@ final class RouteGeometry {
 
     static final int WGS84_SRID = 4326;
     private static final double EARTH_MEAN_RADIUS_METERS = 6_371_008.8;
-    // MVP straight-line duration estimate at 50 km/h average road speed (docs/architecture/eta.md).
-    private static final double DEFAULT_AVERAGE_SPEED_MPS = 50_000.0 / 3_600.0;
     private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), WGS84_SRID);
 
     private RouteGeometry() {}
@@ -64,11 +62,15 @@ final class RouteGeometry {
         return BigDecimal.valueOf(meters).setScale(2, RoundingMode.HALF_UP);
     }
 
-    static int estimateDurationSeconds(BigDecimal distanceMeters) {
+    static int estimateDurationSeconds(BigDecimal distanceMeters, double defaultAverageSpeedKmh) {
         if (distanceMeters == null || distanceMeters.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Distance must be positive");
         }
-        long seconds = Math.round(distanceMeters.doubleValue() / DEFAULT_AVERAGE_SPEED_MPS);
+        if (!Double.isFinite(defaultAverageSpeedKmh) || defaultAverageSpeedKmh <= 0.0) {
+            throw new IllegalArgumentException("defaultAverageSpeedKmh must be finite and > 0");
+        }
+        double speedMps = defaultAverageSpeedKmh * 1_000.0 / 3_600.0;
+        long seconds = Math.round(distanceMeters.doubleValue() / speedMps);
         return (int) Math.max(1L, seconds);
     }
 
