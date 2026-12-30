@@ -5,6 +5,8 @@ Backend of the logistics platform supporting route planning, live vehicle tracki
 ## Repository map
 
 - `docs/README.md` — domain responsibilities, roles, and core transport scenarios.
+- `docs/zakres-systemu.md` — baseline MVP and full-application scope definition (in Polish).
+- `docs/plan-realizacji-mvp.md` — 8-stage MVP delivery plan and schedule across web, backend, and mobile (in Polish).
 - `docs/adr/` — architecture decision records (`0000-template.md` for new ADRs; accepted ADRs `0001`–`0005`).
 - `docs/architecture/` — living architecture guides (`modules.md`, `database.md`, `domain.md`, `eta.md`, `testing.md`); update them when module contracts, schema rules, or test infrastructure change.
 - `src/main/java/pl/projektgrupowy/logistics/` — Spring Modulith application; one top-level package per module (`access`, `planning`, `tracking`, `eta`), plus root-level `OpenApiConfiguration` (`@Profile("local")`) and `GlobalExceptionHandler`.

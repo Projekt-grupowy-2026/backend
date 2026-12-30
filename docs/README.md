@@ -88,6 +88,8 @@ Celem MVP jest domknięcie jednego kompletnego procesu transportowego (od utworz
 - dedykowane typy postojów jak przystanek autobusowy (`BUS_STOP`),
 - routing po sieci drogowej, dane o natężeniu ruchu, powiadomienia o opóźnieniach i automatyczna optymalizacja tras.
 
+Dokumenty bazowe: [zakres-systemu.md](zakres-systemu.md) (zakres MVP i pełnej aplikacji) oraz [plan-realizacji-mvp.md](plan-realizacji-mvp.md) (8-etapowy plan realizacji MVP).
+
 ## 4. Poza zakresem tego repozytorium
 
 - Interfejs użytkownika (webowy → `frontend`, mobilny → `mobile-app`).

@@ -19,6 +19,8 @@ W zakresie **post-MVP (pełna aplikacja)**:
 - Cofanie przypisania kierowcy (`revoke`).
 - Dedykowane typy postojów (np. przystanek autobusowy `BUS_STOP`) oraz routing po sieci drogowej.
 
+Pełny podział zakresu projektu opisuje [docs/zakres-systemu.md](docs/zakres-systemu.md), a harmonogram wdrożenia — [docs/plan-realizacji-mvp.md](docs/plan-realizacji-mvp.md).
+
 ## Powiązane repozytoria
 
 - [frontend](https://github.com/Projekt-grupowy-2026/frontend) – aplikacja webowa dla dyspozytora i klienta.
@@ -26,7 +28,10 @@ W zakresie **post-MVP (pełna aplikacja)**:
 
 ## Dokumentacja
 
-Szczegółowy opis roli repozytorium w projekcie znajduje się w katalogu [`docs/`](docs/).
+Szczegółowy opis roli repozytorium w projekcie znajduje się w katalogu [`docs/`](docs/):
+
+- [docs/zakres-systemu.md](docs/zakres-systemu.md) – bazowy zakres MVP oraz pełnej aplikacji.
+- [docs/plan-realizacji-mvp.md](docs/plan-realizacji-mvp.md) – 8-etapowy plan i harmonogram realizacji MVP.
 
 ## Stack technologiczny
 
