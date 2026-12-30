@@ -2,6 +2,7 @@ package pl.projektgrupowy.logistics.tracking.internal;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -9,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import pl.projektgrupowy.logistics.planning.RouteAssigned;
 import pl.projektgrupowy.logistics.planning.RoutePlanDirectory;
 import pl.projektgrupowy.logistics.planning.RouteStepSummary;
+import pl.projektgrupowy.logistics.tracking.TripCreated;
+import pl.projektgrupowy.logistics.tracking.TripId;
 
 @Component
 class RouteAssignedListener {
@@ -16,14 +19,17 @@ class RouteAssignedListener {
     private final TripExecutionRepository tripExecutionRepository;
     private final TripStepExecutionRepository tripStepExecutionRepository;
     private final RoutePlanDirectory routePlanDirectory;
+    private final ApplicationEventPublisher eventPublisher;
 
     RouteAssignedListener(
             TripExecutionRepository tripExecutionRepository,
             TripStepExecutionRepository tripStepExecutionRepository,
-            RoutePlanDirectory routePlanDirectory) {
+            RoutePlanDirectory routePlanDirectory,
+            ApplicationEventPublisher eventPublisher) {
         this.tripExecutionRepository = tripExecutionRepository;
         this.tripStepExecutionRepository = tripStepExecutionRepository;
         this.routePlanDirectory = routePlanDirectory;
+        this.eventPublisher = eventPublisher;
     }
 
     @EventListener
@@ -45,5 +51,8 @@ class RouteAssignedListener {
                     .toList();
             tripStepExecutionRepository.saveAll(stepExecutions);
         }
+
+        eventPublisher.publishEvent(
+                new TripCreated(new TripId(trip.getId()), event.routeId(), event.driverId(), event.assignedAt()));
     }
 }
