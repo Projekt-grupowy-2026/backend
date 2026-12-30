@@ -67,12 +67,21 @@ class TrackingExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(InvalidLocationException.class)
+    ProblemDetail handleInvalidLocation(InvalidLocationException ex) {
+        return validationProblem(ex.getErrors());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
         List<FieldValidationError> errors = ex.getBindingResult().getFieldErrors().stream()
                 .map(error -> new FieldValidationError(
                         error.getField(), error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid"))
                 .toList();
+        return validationProblem(errors);
+    }
+
+    private static ProblemDetail validationProblem(List<FieldValidationError> errors) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request validation failed");
         problem.setTitle("Validation Error");
         problem.setProperty("code", "VALIDATION_ERROR");

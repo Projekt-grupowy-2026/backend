@@ -334,6 +334,6 @@ class GlobalExceptionHandlerTest {
             return id.toString();
         }
 
-        record ValidationPayload(@NotBlank String requiredField) {}
+        record ValidationPayload(@NotBlank String requiredField, String extraSensitiveInput) {}
     }
 }

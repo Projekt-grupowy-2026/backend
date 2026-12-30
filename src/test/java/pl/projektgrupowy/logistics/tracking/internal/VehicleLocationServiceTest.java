@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -39,6 +40,7 @@ import pl.projektgrupowy.logistics.planning.RouteAssignmentSummary;
 import pl.projektgrupowy.logistics.planning.RouteId;
 import pl.projektgrupowy.logistics.tracking.TripId;
 import pl.projektgrupowy.logistics.tracking.VehiclePositionRecorded;
+import pl.projektgrupowy.logistics.tracking.internal.InvalidLocationException.FieldValidationError;
 
 @ExtendWith(MockitoExtension.class)
 class VehicleLocationServiceTest {
@@ -78,7 +80,8 @@ class VehicleLocationServiceTest {
                 currentParticipant,
                 participantDirectory,
                 eventPublisher,
-                FIXED_CLOCK);
+                FIXED_CLOCK,
+                TrackingProperties.defaults());
     }
 
     @Test
@@ -316,6 +319,78 @@ class VehicleLocationServiceTest {
 
         // when & then
         assertThatThrownBy(() -> service.recordLocation(tripId, request)).isInstanceOf(InvalidLocationException.class);
+        verifyNoInteractions(tripExecutionRepository, vehiclePositionRepository, eventPublisher);
+    }
+
+    @Test
+    void shouldAcceptLocation_whenRecordedAtIsAtExactFutureToleranceBoundary() {
+        // given
+        UUID tripId = UUID.randomUUID();
+        UUID assignmentId = UUID.randomUUID();
+        UUID routeId = UUID.randomUUID();
+        UUID driverId = UUID.randomUUID();
+        Instant boundaryRecordedAt = FIXED_NOW.plusSeconds(5);
+
+        TripExecutionEntity trip = new TripExecutionEntity(
+                tripId, assignmentId, TripExecutionStatus.IN_PROGRESS, STARTED_AT, null, CREATED_AT);
+        stubTripAndOwner(trip, activeAssignment(assignmentId, routeId, driverId), "driver-1", driverId);
+        when(vehiclePositionRepository.save(any(VehiclePositionEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        LocationIngestionRequest request = new LocationIngestionRequest(
+                boundaryRecordedAt, new GeoPointRequest(54.352, 18.6466), new BigDecimal("63.5"), SharingState.ENABLED);
+
+        // when
+        LocationSampleResponse response = service.recordLocation(tripId, request);
+
+        // then
+        assertThat(response.recordedAt()).isEqualTo(boundaryRecordedAt);
+        assertThat(response.receivedAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void shouldThrowInvalidLocation_whenRecordedAtExceedsFutureTolerance() {
+        // given
+        UUID tripId = UUID.randomUUID();
+        LocationIngestionRequest request = new LocationIngestionRequest(
+                FIXED_NOW.plusSeconds(6),
+                new GeoPointRequest(54.352, 18.6466),
+                new BigDecimal("63.5"),
+                SharingState.ENABLED);
+
+        // when & then
+        assertThatThrownBy(() -> service.recordLocation(tripId, request))
+                .isInstanceOf(InvalidLocationException.class)
+                .satisfies(ex -> assertThat(((InvalidLocationException) ex).getErrors())
+                        .containsExactly(
+                                new FieldValidationError("recordedAt", "must not be more than PT5S in the future")));
+        verifyNoInteractions(tripExecutionRepository, vehiclePositionRepository, eventPublisher);
+    }
+
+    @Test
+    void shouldFormatSubSecondToleranceUniformly_whenRecordedAtExceedsSubSecondFutureTolerance() {
+        // given
+        VehicleLocationService subSecondService = new VehicleLocationService(
+                tripExecutionRepository,
+                vehiclePositionRepository,
+                routeAssignmentDirectory,
+                currentParticipant,
+                participantDirectory,
+                eventPublisher,
+                FIXED_CLOCK,
+                new TrackingProperties(Duration.ofMillis(500)));
+        UUID tripId = UUID.randomUUID();
+        LocationIngestionRequest request = new LocationIngestionRequest(
+                FIXED_NOW.plusMillis(501),
+                new GeoPointRequest(54.352, 18.6466),
+                new BigDecimal("63.5"),
+                SharingState.ENABLED);
+
+        // when & then
+        assertThatThrownBy(() -> subSecondService.recordLocation(tripId, request))
+                .isInstanceOf(InvalidLocationException.class)
+                .satisfies(ex -> assertThat(((InvalidLocationException) ex).getErrors())
+                        .containsExactly(
+                                new FieldValidationError("recordedAt", "must not be more than PT0.5S in the future")));
         verifyNoInteractions(tripExecutionRepository, vehiclePositionRepository, eventPublisher);
     }
 
